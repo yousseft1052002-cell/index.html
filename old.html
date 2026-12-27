@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" data-sky="night">
+<head>
+<meta charset="utf-8">
+<title>Laffa</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Free music from all over the world. Spin the globe like a record to hear live radio from any country, play full songs by independent artists, and find every artist from A to Z.">
+<meta name="theme-color" content="#2B1533">
+<meta name="apple-mobile-web-app-title" content="Laffa"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png" type="image/png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#main" onclick="document.getElementById('main').focus();return false">Skip to the music</a>
+<nav class="side" aria-label="Main">
+  <a class="logo" href="#/">Laffa <span lang="ar">لفّة</span></a>
+  <div class="nav" id="nav"></div>
+  <div class="mine" id="mine"></div>
+  <button class="side-b" id="getapp" data-act="install" hidden></button>
+  <button class="side-b" id="setbtn" data-act="settings"></button>
+</nav>
+<main id="main" tabindex="-1"></main>
+<footer class="bar" id="bar" aria-label="Player">
+  <div class="what"><button class="open" data-act="now"><span id="b-art"></span><span class="txt"><b id="b-t" dir="auto">Nothing playing yet</b><small id="b-a" dir="auto">Press play to hear the radio</small><span class="vh">Open the player</span></span></button><button class="ic" id="b-like" data-act="like" aria-pressed="false" hidden></button></div>
+  <div class="ctl">
+    <div class="btns"><button class="ic tog wide" data-act="shuffle" aria-label="Shuffle"></button><button class="ic wide" data-act="prev" aria-label="Previous"></button><button class="pp" data-act="toggle" aria-label="Play"></button><button class="ic" data-act="next" aria-label="Next"></button><button class="ic tog wide" data-act="loop" aria-label="Repeat"></button></div>
+    <div class="time" id="b-time"><output>0:00</output><input type="range" data-seek id="b-seek" min="0" max="1" step="0.1" value="0" aria-label="Position in the song"><output>0:00</output></div>
+    <p class="time live" id="b-live" hidden></p>
+  </div>
+  <div class="xtra"><a class="full" id="b-full" target="_blank" rel="noopener" hidden></a><button class="ic" data-act="now" id="b-queue" aria-label="Up next"></button><button class="ic tog" data-act="sleep" id="b-sleep" aria-label="Sleep timer"></button><button class="ic" data-act="mute" aria-label="Mute"></button><input type="range" data-vol id="b-vol" min="0" max="1" step="0.01" aria-label="Volume"></div>
+  <i class="thin" aria-hidden="true"></i>
+</footer>
+<div class="dock" id="dock" hidden></div>
+<nav class="tabs" id="tabs" aria-label="Main"></nav>
+<section class="now" id="now" aria-label="Now playing" hidden></section>
+<dialog id="dlg" aria-label="Laffa"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<noscript><p style="position:fixed;inset:0;z-index:99;margin:0;padding:15vh 28px;background:#2B1533;color:#FFF3E4;font:20px/1.5 sans-serif">Laffa needs JavaScript. Turn it on in your browser and open this page again.</p></noscript>
+<script>
+/* very old browsers can't run the app: say what to update instead of showing an empty page */
+(function () {
+  var ok = !!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1')); try { new Function('var a=null;a??=1;return a?.b')() } catch (e) { ok = false } if (ok) return;
+  var app = !!window.LaffaAndroid, d = document.createElement('div'), link = ' style="color:#FFC043"', view = '<a href="https://play.google.com/store/apps/details?id=com.google.android.webview"' + link + '>Android System WebView</a>';
+  d.setAttribute('style', 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:99;padding:15vh 28px 0;background:#2B1533;color:#FFF3E4;font:19px/1.6 sans-serif');
+  d.innerHTML = '<b style="font-size:40px;line-height:1.2;display:block">Laffa لفّة</b><p>' + (app ? 'Update ' + view + ' on Google Play, then open Laffa again.' : 'This browser is too old for Laffa. Update it, or open this page in a new version of Chrome, Edge, Firefox or Safari.') + '</p><p dir="rtl" lang="ar">' + (app ? 'حدّث ' + view + ' من Google Play ثم افتح لفّة مرة أخرى.' : 'هذا المتصفح قديم. حدّثه أو افتح الصفحة في نسخة حديثة من Chrome أو Edge أو Firefox أو Safari.') + '</p>'; document.body.appendChild(d);
+})();
+</script>
+<script src="js/data.js"></script>
+<script src="js/radio.js"></script>
+<script src="js/util.js"></script>
+<script src="js/full.js"></script>
+<script src="js/sky.js"></script>
+<script src="js/safe.js"></script>
+<script src="js/api.js"></script>
+<script src="js/files.js"></script>
+<script src="js/level.js"></script>
+<script src="js/player.js"></script>
+<script src="js/deck.js"></script>
+<script src="js/views.js"></script>
+<script src="js/air.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
