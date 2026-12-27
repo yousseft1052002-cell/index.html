@@ -2,6 +2,7 @@
 const CONFIG = {
   NAME: 'Laffa',          // the app's name, also used when asking Audius for songs
   CONTACT: '',            // the email that reports and questions go to
+  SITE: 'https://yousseft1052002-cell.github.io/index.html/', // the website: the phone app gets its newest list of full songs there
   HLS: ['lib/hls.light.min.js', ''] // plays stations that send their sound in small pieces
 };
 
@@ -22,7 +23,7 @@ const iso = s => /[\u0590-\u08ff]/.test(s) ? `\u2068${s}\u2069` : s;
 const mmss = s => { s = Math.max(0, Math.round(s || 0)); const H = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, z = String(s % 60).padStart(2, '0'); return H ? `${H}:${String(m).padStart(2, '0')}:${z}` : `${m}:${z}` };
 const many = (n, one, more = one + 's') => `${Number(n).toLocaleString('en')} ${n === 1 ? one : more}`;
 /* one spelling for matching: no accents, no Arabic vowel marks, one form of alef, yeh and teh marbuta */
-const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^a-z0-9\u0600-\u06ff\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af ]/g, '').replace(/\s+/g, ' ').trim();
+const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '').normalize('NFC').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^a-z0-9\u0600-\u06ff\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af ]/g, '').replace(/\s+/g, ' ').trim();
 /* one key for the same song under its different titles: "Hello (feat. X) [Remastered]" is "hello", but a live version or a remix stays its own song */
 const songKey = t => { const inner = /[([{][^()[\]{}]*[)\]}]/g, keep = m => /remix|live|acoustic|instrumental|karaoke|sped|slowed|cover|demo|unplugged|orchestr|piano|حفل|ريمكس/i.test(m) ? ` ${m.slice(1, -1)} ` : ' '; return plain(String(t).replace(inner, keep).replace(inner, keep).replace(/ [-–] (.*(remaster|version|radio edit|original mix|soundtrack).*|from .*)$/i, '').replace(/ (feat|ft)\.? .*$/i, '')) };
 /* land colours, shared by the record, the posters and the shelf */
@@ -56,7 +57,7 @@ const I = n => new Html(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">$
 /* ---------- what the app remembers, on this device only ---------- */
 const S = (() => {
   let d = {}; try { d = JSON.parse(localStorage.getItem('laffa')) || {} } catch { }
-  return Object.assign({ liked: [], stations: [], artists: [], lists: [], recent: [], down: [], hide: [], heard: {}, rest: {}, vol: matchMedia('(pointer: coarse)').matches ? 1 : .9, sky: 'music', noise: true, even: true, lite: false, cc: '', lv: {}, q: [], qi: -1 }, d);
+  return Object.assign({ liked: [], stations: [], artists: [], lists: [], recent: [], down: [], hide: [], heard: {}, rest: {}, vol: matchMedia('(pointer: coarse)').matches ? 1 : .9, sky: 'music', noise: true, even: true, lite: false, whole: true, cc: '', lv: {}, q: [], qi: -1 }, d);
 })();
 const keep = () => { try { localStorage.setItem('laffa', JSON.stringify(S)) } catch { } }, save = later(keep, 250);
 addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => document.hidden && keep());

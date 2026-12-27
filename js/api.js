@@ -77,7 +77,9 @@ const Api = (() => {
   const stale = u => { const m = u.match(/[?&](?:token|jwt|zt)=[\w-]+\.([\w-]+)\./); if (!m) return false; try { return JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 < Date.now() } catch { return false } };
   /* laut.fm asks other apps not to play its stations */
   const okR = s => { if (!Safe.station(s)) return false; const c = (s.codec || '').toUpperCase(), u = secure(s.url_resolved) || secure(s.url); return u && !/^https:\/\/([\w-]+\.)*laut\.fm\//.test(u) && !stale(u) && !/H\.?264|AVC|HEVC|FLV|WMA/.test(c) && (canOgg || !/OGG|OPUS/.test(c)) && tidy(s.name).length > 1 };
-  const station = s => { const url = secure(s.url_resolved) || secure(s.url), b = secure(s.url), alt = b && b !== url && !/\.(pls|m3u|asx|xspf)(\?|$)/i.test(b) ? b : ''; return { k: 'r', id: s.stationuuid, name: tidy(s.name), cc: s.countrycode, art: /^https:/.test(s.favicon) ? s.favicon : '', url, alt, br: s.bitrate, hls: s.hls ? 1 : 0, codec: s.codec, tags: (s.tags || '').split(',').map(t => t.trim()).filter(t => t && t.length < 22).slice(0, 5), home: /^https?:/.test(s.homepage) ? s.homepage : '', clicks: s.clickcount, state: s.state } };
+  /* the directory files Cairo's Sha3by FM under Afghanistan */
+  const MOVED = { 'd611bf5f-988e-418d-b017-400762ac2a30': { countrycode: 'EG', tags: 'sha3by,mahraganat,arabic' } };
+  const station = s => { s = MOVED[s.stationuuid] ? { ...s, ...MOVED[s.stationuuid] } : s; const url = secure(s.url_resolved) || secure(s.url), b = secure(s.url), alt = b && b !== url && !/\.(pls|m3u|asx|xspf)(\?|$)/i.test(b) ? b : ''; return { k: 'r', id: s.stationuuid, name: tidy(s.name), cc: s.countrycode, art: /^https:/.test(s.favicon) ? s.favicon : '', url, alt, br: s.bitrate, hls: s.hls ? 1 : 0, codec: s.codec, tags: (s.tags || '').split(',').map(t => t.trim()).filter(t => t && t.length < 22).slice(0, 5), home: /^https?:/.test(s.homepage) ? s.homepage : '', clicks: s.clickcount, state: s.state } };
   const unique = l => { const by = new Map(), urls = new Set(), out = []; for (const s of l) { if (urls.has(s.url)) continue; urls.add(s.url); const n = plain(s.name) + s.cc, i = by.get(n); if (i == null) { by.set(n, out.length); out.push(s) } else { const o = out[i], better = S.lite ? s.br && (!o.br || s.br < o.br) : s.br > o.br && s.br <= 512; if (better && s.clicks * 6 > o.clicks) out[i] = { ...s, art: s.art || o.art } } } return out };
   const stations = d => { let l = unique(d.filter(okR).map(station)); if (S.lite) l = [...l.filter(s => s.br && s.br <= 64), ...l.filter(s => !(s.br && s.br <= 64))]; return l };
   /* a station that didn't answer in the last day waits at the end of the list, so Play starts with one that works */
@@ -120,7 +122,9 @@ const Api = (() => {
     track: id => memo('tk' + id, 5, () => deezer('/track/' + id)), preview: async id => (await Api.track(id)).preview, gain: async id => { const g = (await Api.track(id)).gain; return typeof g === 'number' && g < 0 ? g : null },
 
     /* radio */
-    stations: async (cc, state) => awake(await memo(`rs${cc}${state || ''}${S.lite}`, 15, async () => stations(await radio('/stations/search', { ...RQ, countrycode: cc, state, limit: 260 })).slice(0, 180))),
+    stations: async (cc, state) => awake(await memo(`rs${cc}${state || ''}${S.lite}`, 15, async () => { const more = state ? [] : Object.keys(MOVED).filter(i => MOVED[i].countrycode === cc), [a, b] = await Promise.all([radio('/stations/search', { ...RQ, countrycode: cc, state, limit: 260 }), more.length ? radio('/stations/byuuid', { uuids: more.join() }).catch(() => []) : []]); return stations([...a.slice(0, 6), ...b, ...a.slice(6)]).filter(s => s.cc === cc).slice(0, 180) })),
+    /* Egypt's street songs: a few big ones from each singer, a new mix every half hour */
+    street: () => memo('street', 30, async () => { await Full.learn(); const l = (await Promise.all(mix(STREET).slice(0, 11).map(id => Api.topOf(id).catch(() => [])))).map(x => x.filter(t => Tube.can(t)).slice(0, 14)), o = []; for (let i = 0; i < 5; i++) for (const x of l) { const t = x.splice(Math.floor(Math.random() * Math.min(x.length, i < 1 ? 3 : 6)), 1)[0]; if (t && !o.some(y => songKey(y.title) === songKey(t.title))) o.push(t) } if (!o.length) throw new Error('empty'); return o }),
     byTag: tag => memo('rt' + tag + S.lite, 15, async () => stations(await radio('/stations/search', { ...RQ, tag, limit: 130 }))),
     byName: q => memo('rn' + q, 10, async () => stations(await radio('/stations/search', { ...RQ, name: q, limit: 70 }))),
     played: id => { fetch(`${RB[rb]}/json/url/${id}`).catch(() => { }) },
@@ -128,9 +132,13 @@ const Api = (() => {
   };
 })();
 
+/* singers of mahraganat and sha3by, by their Deezer number: Hassan Shakosh, Omar Kamal, Hamo Bika, Essam Sasa, Reda El Bahrawy, Hamo El Morshedy, Eslam Kabonga, Nour El Tot, Ahmed Moza, Hoda Bondok,
+   Double Zuksh, 3enba, Oka Wi Ortega, El Sawareekh, Ali Loka, Mahmoud El Leithy, Abdel Basset Hamouda, Ahmed Sheba, Ahmed Adaweya, Bosy, Sadat */
+const STREET = [69192612, 11231698, 52675902, 51535612, 11986234, 264943292, 89841042, 52675922, 93072922, 67543282, 89863832, 96861692, 13233327, 11677719, 106323122, 11986160, 6396486, 10929758, 6191928, 6919463, 5198024];
+
 /* ---------- genres: a chart, a free shelf and a radio tag for each ---------- */
 const GENRES = [
-  { id: 'arabic', name: 'Arabic', d: 12, r: 'arabic', full: () => Api.arab() }, { id: 'pop', name: 'Pop', d: 132, a: 'Pop', r: 'pop' }, { id: 'hip-hop', name: 'Hip-hop', d: 116, a: 'Hip-Hop/Rap', r: 'hip hop' }, { id: 'k-pop', name: 'K-pop', pl: 1362510315, r: 'kpop' },
+  { id: 'arabic', name: 'Arabic', d: 12, r: 'arabic', full: () => Api.arab() }, { id: 'mahraganat', name: 'Mahraganat', street: 1, r: 'mahraganat', st: 'Sha3by FM' }, { id: 'pop', name: 'Pop', d: 132, a: 'Pop', r: 'pop' }, { id: 'hip-hop', name: 'Hip-hop', d: 116, a: 'Hip-Hop/Rap', r: 'hip hop' }, { id: 'k-pop', name: 'K-pop', pl: 1362510315, r: 'kpop' },
   { id: 'rock', name: 'Rock', d: 152, a: 'Rock', r: 'rock' }, { id: 'rnb', name: 'R&B', d: 165, a: 'R&B/Soul', r: 'rnb' }, { id: 'latin', name: 'Latin', d: 197, a: 'Latin', r: 'latin' }, { id: 'electronic', name: 'Electronic', d: 106, a: 'Electronic', r: 'electronic' },
   { id: 'lo-fi', name: 'Lo-fi', a: 'Lo-Fi', r: 'lofi' }, { id: 'jazz', name: 'Jazz', d: 129, a: 'Jazz', r: 'jazz' }, { id: 'african', name: 'African', d: 2, r: 'afrobeats' }, { id: 'house', name: 'House', a: 'House', r: 'house' },
   { id: 'indian', name: 'Indian', d: 81, r: 'bollywood' }, { id: 'classical', name: 'Classical', d: 98, a: 'Classical', r: 'classical' }, { id: 'reggae', name: 'Reggae', d: 144, a: 'Reggae', r: 'reggae' }, { id: 'dance', name: 'Dance', d: 113, r: 'dance' },
