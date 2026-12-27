@@ -31,7 +31,7 @@ const Tube = (() => {
   return {
     can: t => web && S.whole && (!t || t.k === 'd' && !not.has(t.id) && !Full.lacks(t)), miss: t => not.add(t.id), load, place, get on() { return on }, get ready() { return ready },
     async play(id, cb, at = 0) {
-      const me = ++turn; await load(); if (me !== turn) return; tell = cb; begun = false; clearTimeout(slow); slow = setTimeout(() => me === turn && !begun && tell?.blocked(), 25000);
+      const me = ++turn; await load(); if (me !== turn) return; tell = cb; begun = false; clearTimeout(slow); slow = setTimeout(() => me === turn && !begun && tell?.blocked(), 60000);   // two ads can take the better part of a minute
       if (on && ready) return pl.loadVideoById(put(id, at));   // one player for the whole list keeps the permission to play that the first tap gave
       on = true; ready = false; dock(true); $('#dock').innerHTML = '<div class="vid"><div id="yt"></div></div>'; place(); clearInterval(tick);
       const mine = pl = new YT.Player('yt', { width: '100%', height: '100%', videoId: id, playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin, ...(at > 1 && { start: Math.floor(at) }), ...(app && { fs: 0 }) }, events: {
@@ -74,7 +74,7 @@ const Play = (() => {
   function halt(keep) { clearTimeout(timer); clearTimeout(heard); clearTimeout(stall); deaf(); if (hls) { hls.destroy(); hls = null } if (keep && st.tube) Tube.toggle(false); else { Tube.stop(); st.tube = false } }
   /* flow: the list is moving on (1) or back (-1), so a famous song without a full version is passed over instead of cut short */
   async function start(at = 0, flow) {
-    const t = cur(); if (!t) return; if (flow && Tube.can() && t.k === 'd' && !Tube.can(t) && ++misses < 15 && st.q.some(x => x.k !== 'd' || Tube.can(x))) return step(flow < 0 ? -1 : 1, true); const n = ++my, whole = Tube.can(t) && !(app && document.hidden); halt(whole); au.pause(); st.pos = at; st.dur = live(t) ? 0 : whole ? t.len || 0 : t.dur; st.song = live(t) && t.now && Date.now() - t.now.at < 6e4 ? t.now : null; st.status = ''; set('loading'); st.lufs = null; tell('item'); remember(); if (!whole) level(t, n);
+    const t = cur(); if (!t) return; if (flow && Tube.can() && t.k === 'd' && !Tube.can(t) && ++misses < 15 && st.q.some(x => x.k !== 'd' || Tube.can(x))) return step(flow < 0 ? -1 : 1, true); const n = ++my, whole = Tube.can(t) && !(app && document.hidden); halt(whole); au.pause(); st.pos = at; st.dur = live(t) ? 0 : whole ? t.len || 0 : t.dur; st.song = live(t) && t.now && Date.now() - t.now.at < 6e4 ? t.now : null; st.status = ''; st.ad = false; set('loading'); st.lufs = null; tell('item'); remember(); if (!whole) level(t, n);
     if (live(t)) { Noise.on(); Api.played(t.id) } else Noise.off();
     timer = setTimeout(() => n === my && st.status === 'loading' && drops(), live(t) ? odd(t) ? 6500 : 11000 : 22000);
     try {
@@ -85,9 +85,9 @@ const Play = (() => {
     } catch { if (n === my) drops() }
   }
   async function tube(t, n, at, flow) {
-    const l = await Full.ids(t); if (n !== my) return; if (!l.length) throw new Error('none'); let i = 0, seen = 0, moved = 0, again = 0; clearTimeout(timer);
+    const l = await Full.ids(t); if (n !== my) return; if (!l.length) throw new Error('none'); let i = 0, seen = 0, moved = 0, again = 0; clearTimeout(timer); timer = setTimeout(() => { if (n === my && st.status === 'loading') { st.ad = true; tell('state') } }, 3500);   // YouTube doesn't say when an ad is on, so the bar says that one can be
     const cb = {
-      state(s) { if (n !== my) return; if (s === 1) { tries = misses = 0; set('playing'); if (cb.noted) return; cb.noted = 1; note() } else if (s === 2) set('paused'); else if (s === 3) set('loading'); else if (s === 0) ended() },
+      state(s) { if (n !== my) return; if (s === 1) { tries = misses = 0; clearTimeout(timer); st.ad = false; set('playing'); if (cb.noted) return; cb.noted = 1; note() } else if (s === 2) set('paused'); else if (s === 3) set('loading'); else if (s === 0) ended() },
       blocked() { if (n !== my) return; set('paused'); say('If the video hasn’t started, tap it.') }, time(p, d) {
         st.pos = p || 0; if (d) st.dur = d; tell('time'); if (p !== seen || !p || st.status === 'paused') { seen = p; moved = Date.now(); return }
         /* the song started and then stood still: load it again from the same second once, then move on */
