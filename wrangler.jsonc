@@ -1,7 +1,7 @@
 {
   // Laffa on Cloudflare. "npx wrangler deploy" puts the website, the server and its database online.
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "laffa",
+  "name": "music", // the first word of the address: music.laffa.workers.dev
   "main": "server/index.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/api/*"], "not_found_handling": "none" },

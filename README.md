@@ -10,13 +10,17 @@ This branch holds the website, the accounts, the admin page and the song lists. 
 | `site/c1/` | The song lists, made from open data |
 | `server/` | Accounts, plans, payments, ads, help and backups |
 
-## Put it online
+## Where it is
 
-1. In the Cloudflare dashboard open **Workers & Pages**, press **Create application**, then **GitHub**, and choose this repository.
-2. Name it `laffa`, keep the branch `main`, and press **Save and Deploy**.
-3. Open the address it gives you with `/admin` at the end and make the owner's account. The first person to do this is the owner.
+Laffa is online at **[music.laffa.workers.dev](https://music.laffa.workers.dev/)**, and its admin page is the same address with `/admin` at the end.
 
-Every change to this branch goes online by itself.
+Every change to this branch goes online by itself, two or three minutes later.
+
+## Put it on another Cloudflare account
+
+1. In the Cloudflare dashboard open **Workers & Pages**, press **Create application** and make an empty Hello World project with the name in `wrangler.jsonc`.
+2. Open the project's **Settings**, then **Builds**, and connect this repository with the branch `main`. The import page can't be used, because it only takes the repository's first branch, which holds the old website.
+3. Open the address with `/admin` at the end and make the owner's account. The first person to do this is the owner.
 
 ## Nothing secret lives here
 
