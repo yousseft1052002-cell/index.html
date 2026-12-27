@@ -72,7 +72,7 @@ export class Store extends DurableObject {
     this.reload(); if (!this.set.pepper) this.save('pepper', rnd(32)); if (this.ready) this.ctx.waitUntil(this.mend().catch(() => { }));
   }
   reload() { this.set = { ...BASE }; for (const { k, v } of this.all('SELECT k, v FROM settings')) try { this.set[k] = JSON.parse(v) } catch { } this.tops.clear(); this.ready = !!this.one("SELECT 1 x FROM users WHERE role = 'owner'") }
-  vault() { return this.env.VAULT.get(this.env.VAULT.idFromName('main')) }
+  vault() { return this.env.VAULT.get(this.env.VAULT.idFromName('laffa'), { locationHint: 'me' }) }
   /* after going back in time: people who were erased since then are erased again */
   async mend() { for (const { id } of await this.vault().gone()) this.wipe(id) }
   save(k, v) { this.set[k] = v; this.run('INSERT INTO settings(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, JSON.stringify(v)) }

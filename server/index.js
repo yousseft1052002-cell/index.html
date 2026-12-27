@@ -14,7 +14,8 @@ export default {
        The admin part answers this website only */
     const admin = url.pathname.startsWith('/api/admin/'); if (req.method === 'OPTIONS') return new Response(null, { status: admin ? 403 : 204, headers: admin ? {} : OPEN });
     const h = new Headers(req.headers); h.set('x-cc', req.cf?.country || ''); h.set('x-ip', req.headers.get('cf-connecting-ip') || ''); let r;
-    try { r = await env.STORE.get(env.STORE.idFromName('main')).fetch(new Request(req, { headers: h })) }
+    /* the database is made close to its listeners: 'me' is the Middle East */
+    try { r = await env.STORE.get(env.STORE.idFromName('laffa'), { locationHint: 'me' }).fetch(new Request(req, { headers: h })) }
     catch (e) { console.error(e); r = Response.json({ error: 'busy' }, { status: 503 }) }
     r = new Response(r.body, r); r.headers.set('x-content-type-options', 'nosniff'); r.headers.set('x-robots-tag', 'noindex'); r.headers.set('referrer-policy', 'no-referrer'); if (!admin) for (const k in OPEN) r.headers.set(k, OPEN[k]); return r;
   }
