@@ -85,6 +85,9 @@ document.addEventListener('files', e => { const id = e.detail; $$('.dl').forEach
 function drawGet() { const b = $('[data-act=getcur]'), t = Play.cur(); if (!b || !t) return; const j = Files.job(t), d = Files.has(t); b.innerHTML = String(h`${d ? I('library') : j ? ringP(j.p) : I('get')}${d ? 'Save as MP3' : j ? `Downloading ${Math.round(j.p * 100)}%` : 'Download'}`) }
 /* which famous songs have a full version is known a moment after the page shows, and may change once a song is tried */
 document.addEventListener('full:ready', () => $$('.row .hit[data-l]').forEach(b => { const t = LISTS.get(b.dataset.l)?.[+b.dataset.i], m = $('[data-w]', b.parentNode); if (m && t?.k === 'd') m.outerHTML = String(metaOf(t)) }));
+/* songs on the screen are looked up ahead of time, so one without a full version says Preview before anyone taps it */
+const eye = new IntersectionObserver(l => l.forEach(e => { if (!e.isIntersecting) return; eye.unobserve(e.target); const b = $('.hit[data-l]', e.target.parentNode), t = b && LISTS.get(b.dataset.l)?.[+b.dataset.i]; if (t?.k === 'd' && Tube.can(t)) Full.look(t) }), { rootMargin: '80px' });
+new MutationObserver(m => m.forEach(x => x.addedNodes.forEach(n => { if (n.nodeType === 1) (n.matches('[data-w]') ? [n] : $$('[data-w]', n)).forEach(w => eye.observe(w)) }))).observe(document.body, { childList: true, subtree: true });
 if (Tube.can()) { (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => Full.learn()); document.addEventListener('pointerdown', e => { const b = e.target.closest?.('.row .hit[data-l]'), t = b && LISTS.get(b.dataset.l)?.[+b.dataset.i]; if (t?.k === 'd' && Tube.can(t)) { Tube.load().catch(() => { }); Full.warm(t) } }, true) }
 document.addEventListener('play:heard', () => { const n = Object.keys(S.heard).length, t = Play.cur(), c = C.by[t?.cc]; if (c) say(n === 1 ? `First stop on your trip: ${c.name}.` : `${c.name} is country number ${n} on your trip.`) });
 

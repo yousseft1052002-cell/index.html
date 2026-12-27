@@ -2,7 +2,8 @@
 const CONFIG = {
   NAME: 'Laffa',          // the app's name, also used when asking Audius for songs
   CONTACT: '',            // the email that reports and questions go to
-  SITE: 'https://yousseft1052002-cell.github.io/index.html/', // the website: the phone app gets its newest list of full songs there
+  SITE: 'https://yousseft1052002-cell.github.io/index.html/', // the website
+  LISTS: '',                  // where the lists of full songs are: next to this page, or on the website for the phone app
   HLS: ['lib/hls.light.min.js', ''] // plays stations that send their sound in small pieces
 };
 

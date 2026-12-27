@@ -78,7 +78,7 @@ const Play = (() => {
     if (live(t)) { Noise.on(); Api.played(t.id) } else Noise.off();
     timer = setTimeout(() => n === my && st.status === 'loading' && drops(), live(t) ? odd(t) ? 6500 : 11000 : 22000);
     try {
-      if (whole) { try { return await tube(t, n, at, flow) } catch { if (n !== my) return; const net = navigator.onLine !== false; if (net) Tube.miss(t); if (flow && net && ++misses < 15 && st.q.length > 1) return step(flow < 0 ? -1 : 1, true); Tube.stop(); st.tube = false; st.dur = t.dur; tell('item'); level(t, n); if (!flow && net) say('This one has only a 30-second preview.') } }
+      if (whole) { try { return await tube(t, n, at, flow) } catch (e) { if (n !== my) return; const net = navigator.onLine !== false, gone = e.message === 'none'; if (gone) Tube.miss(t); if (flow && net && ++misses < 15 && st.q.length > 1) return step(flow < 0 ? -1 : 1, true); Tube.stop(); st.tube = false; st.dur = t.dur; tell('item'); level(t, n); if (!flow && net) say(gone ? 'This one has only a 30-second preview.' : 'YouTube isn’t answering, so this is the 30-second preview.') } }
       let mineU = ''; if (Files.has(t)) { mineU = await Files.link(t.id).catch(() => ''); if (n !== my) return } st.local = !!mineU;
       const src = mineU ? mineU : t.k === 'a' ? Api.stream(t.id, t.again) : t.k === 'd' ? (Api.fresh(t) ? t.p : await Api.preview(t.id)) : t.via || t.url; if (n !== my) return; if (!src) return fail(); if (t.k === 'd') t.p = src;
       if (t.hls || /\.m3u8(\?|$)/.test(src)) await playHls(src, n); else { au.src = src; if (at > 1) au.currentTime = at; await go(n) }
@@ -87,7 +87,7 @@ const Play = (() => {
   async function tube(t, n, at, flow) {
     const l = await Full.ids(t); if (n !== my) return; if (!l.length) throw new Error('none'); let i = 0, seen = 0, moved = 0, again = 0; clearTimeout(timer); timer = setTimeout(() => { if (n === my && st.status === 'loading') { st.ad = true; tell('state') } }, 3500);   // YouTube doesn't say when an ad is on, so the bar says that one can be
     const cb = {
-      state(s) { if (n !== my) return; if (s === 1) { tries = misses = 0; clearTimeout(timer); st.ad = false; set('playing'); if (cb.noted) return; cb.noted = 1; note() } else if (s === 2) set('paused'); else if (s === 3) set('loading'); else if (s === 0) ended() },
+      state(s) { if (n !== my) return; if (s === 1) { tries = misses = 0; clearTimeout(timer); st.ad = false; set('playing'); if (cb.noted) return; cb.noted = 1; note(); st.q.slice(st.i + 1, st.i + 4).forEach(x => x.k === 'd' && Tube.can(x) && Full.look(x)) } else if (s === 2) set('paused'); else if (s === 3) set('loading'); else if (s === 0) ended() },
       blocked() { if (n !== my) return; set('paused'); say('If the video hasn’t started, tap it.') }, time(p, d) {
         st.pos = p || 0; if (d) st.dur = d; tell('time'); if (p !== seen || !p || st.status === 'paused') { seen = p; moved = Date.now(); return }
         /* the song started and then stood still: load it again from the same second once, then move on */
