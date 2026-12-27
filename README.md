@@ -8,7 +8,7 @@ This branch holds the website, the accounts, the admin page and the song lists. 
 | --- | --- |
 | `site/` | The app and the admin page, as people see them |
 | `site/c1/` | The song lists, made from open data |
-| `server/` | Accounts, plans, payments, ads, help and backups |
+| `server/` | Accounts, plans, payments with Fawry, Paymob, Vodafone Cash and InstaPay, ads, help and backups |
 
 ## Where it is
 

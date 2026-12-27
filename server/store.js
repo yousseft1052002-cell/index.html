@@ -3,6 +3,7 @@
    PBKDF2), and what is kept is a salted hash of that key. Sign-in tokens are kept as hashes too. */
 import { DurableObject } from 'cloudflare:workers';
 import * as Paymob from './paymob.js';
+import * as Fawry from './fawry.js';
 import * as Help from './help.js';
 import * as Backup from './backup.js';
 
@@ -35,13 +36,14 @@ const BASE = {
   price: 37, stud: 19, studOn: 1, duo: 55, duoOn: 1, fam: 69, famOn: 1, seats: 6,
   songsV: 1, pepper: '', helpOn: 1, aiOn: 1, usual: 'a day', backAt: 0, backTry: 0, backBad: '',
   vfOn: 0, vfNo: '', vfName: '', ipOn: 0, ipNo: '', ipLink: '',
-  pmOn: 0, pmPublic: '', pmSecret: '', pmHmac: '', pmCard: '', pmWallet: ''
+  pmOn: 0, pmPublic: '', pmSecret: '', pmHmac: '', pmCard: '', pmWallet: '',
+  fwOn: 0, fwPage: 0, fwLive: 0, fwCode: '', fwKey: '', fwHours: 48
 };
-const SECRET = ['pmSecret', 'pmHmac'], PART = 1 << 20, SONG = 45e6;
+const SECRET = ['pmSecret', 'pmHmac', 'fwKey'], PART = 1 << 20, SONG = 45e6;
 
 export class Store extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.env = env; this.sql = ctx.storage.sql; this.hits = new Map(); this.heap = new Map(); this.tally = { plays: 0, shows: 0, taps: 0 }; this.ads = new Map(); this.tops = new Map(); this.armed = false;
+    super(ctx, env); this.env = env; this.sql = ctx.storage.sql; this.hits = new Map(); this.heap = new Map(); this.tally = { plays: 0, shows: 0, taps: 0 }; this.ads = new Map(); this.tops = new Map(); this.asked = new Map(); this.armed = false;
     ctx.blockConcurrencyWhile(async () => this.setup());
   }
   all(q, ...b) { return this.sql.exec(q, ...b).toArray() } one(q, ...b) { return this.sql.exec(q, ...b).toArray()[0] || null } run(q, ...b) { this.sql.exec(q, ...b) }
@@ -69,6 +71,8 @@ export class Store extends DurableObject {
       CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY AUTOINCREMENT, talk TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, acts TEXT NOT NULL DEFAULT '[]'); CREATE INDEX IF NOT EXISTS msgs_talk ON msgs(talk, id);
       CREATE TABLE IF NOT EXISTS oops(sig TEXT PRIMARY KEY, what TEXT NOT NULL, place TEXT NOT NULL, v TEXT NOT NULL, n INTEGER NOT NULL, last INTEGER NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, what TEXT NOT NULL, user TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '')`);
+    /* added later: when a Fawry code runs out */
+    if (!this.one("SELECT 1 x FROM pragma_table_info('payments') WHERE name = 'ends'")) this.run('ALTER TABLE payments ADD COLUMN ends INTEGER NOT NULL DEFAULT 0');
     this.reload(); if (!this.set.pepper) this.save('pepper', rnd(32)); if (this.ready) this.ctx.waitUntil(this.mend().catch(() => { }));
   }
   reload() { this.set = { ...BASE }; for (const { k, v } of this.all('SELECT k, v FROM settings')) try { this.set[k] = JSON.parse(v) } catch { } this.tops.clear(); this.ready = !!this.one("SELECT 1 x FROM users WHERE role = 'owner'") }
@@ -85,10 +89,10 @@ export class Store extends DurableObject {
     const url = new URL(req.url), path = url.pathname.slice(5).replace(/\/+$/, ''), ip = req.headers.get('x-ip') || 'x'; if (req.method !== 'GET') this.wake();
     try {
       if (path.startsWith('admin/')) return await this.admin(req, url, path.slice(6), ip);
-      if (req.method === 'GET') { const [a, b] = path.split('/'); if (a === 'ad' && b) return this.picture('ads', b); if (a === 'cover' && b) return this.picture('songs', b); if (a === 'song' && b) return await this.sound(req, url, b) }
-      const f = { 'GET config': () => json(this.config()), 'POST signup': b => this.signup(b, req, ip), 'POST signin': b => this.signin(b, req, ip), 'POST reset': b => this.reset(b, req, ip), 'POST arrive': b => this.arrive(b, req, ip), 'GET top': () => json({ songs: this.top(url.searchParams.get('cc') || '') }), 'POST pay/hook': b => this.hook(b, url), 'POST guest': b => this.guest(b, ip), 'POST oops': b => this.oops(b, ip), 'GET pay/back': () => this.back(url) }[`${req.method} ${path}`];
+      if (req.method === 'GET') { const [a, b] = path.split('/'); if (a === 'ad' && b) return this.picture('ads', b); if (a === 'cover' && b) return this.picture('songs', b); if (a === 'song' && b) return await this.sound(req, url, b); const f = /^pay\/fawry\/(p[a-z0-9]{5,30})$/.exec(path); if (f) return await this.fawryback(f[1], url) }
+      const f = { 'GET config': () => json(this.config()), 'POST signup': b => this.signup(b, req, ip), 'POST signin': b => this.signin(b, req, ip), 'POST reset': b => this.reset(b, req, ip), 'POST arrive': b => this.arrive(b, req, ip), 'GET top': () => json({ songs: this.top(url.searchParams.get('cc') || '') }), 'POST pay/hook': b => this.hook(b, url), 'POST pay/fawry': b => this.fawryhook(b), 'POST guest': b => this.guest(b, ip), 'POST oops': b => this.oops(b, ip), 'GET pay/back': () => this.back(url) }[`${req.method} ${path}`];
       if (f) return await f(req.method === 'POST' ? await this.body(req) : null);
-      const u = await this.who(req), g = { 'GET help': () => this.helped(u, { lang: url.searchParams.get('lang'), shop: url.searchParams.get('shop') }), 'POST help': b => this.help(u, b), 'POST email': b => this.newmail(u, b, ip), 'POST rescue': b => this.rescue(u, b, ip), 'GET me': async () => json(await this.hello(u)), 'POST signout': () => this.signout(u), 'POST name': b => this.rename(u, b), 'POST password': b => this.password(u, b, ip), 'DELETE me': b => this.leave(u, b), 'GET library': () => this.library(u), 'PUT library': b => this.keep(u, b), 'POST beat': b => this.beat(u, b, req), 'POST pay/send': b => this.send(u, b), 'POST pay/card': b => this.card(u, b, url), 'DELETE pay': () => this.unsend(u), 'POST depart': () => this.depart(u), 'GET devices': () => json({ devices: this.devices(u) }), 'POST signoutall': () => this.signoutall(u), 'GET songs': () => json({ v: this.set.songsV, songs: this.licensed() }), 'POST student': b => this.student(u, b), 'POST join': b => this.join(u, b, ip), 'POST invite': () => this.newinvite(u), 'POST seat': b => this.unseat(u, b), 'POST quit': () => this.quit(u) }[`${req.method} ${path}`];
+      const u = await this.who(req), g = { 'GET help': () => this.helped(u, { lang: url.searchParams.get('lang'), shop: url.searchParams.get('shop') }), 'POST help': b => this.help(u, b), 'POST email': b => this.newmail(u, b, ip), 'POST rescue': b => this.rescue(u, b, ip), 'GET me': async () => { this.peek(u); return json(await this.hello(u)) }, 'POST signout': () => this.signout(u), 'POST name': b => this.rename(u, b), 'POST password': b => this.password(u, b, ip), 'DELETE me': b => this.leave(u, b), 'GET library': () => this.library(u), 'PUT library': b => this.keep(u, b), 'POST beat': b => this.beat(u, b, req), 'POST pay/send': b => this.send(u, b), 'POST pay/card': b => this.card(u, b, url), 'POST pay/code': b => this.fawrycode(u, b, url), 'POST pay/page': b => this.fawrypage(u, b, url), 'POST pay/check': () => this.fawrycheck(u), 'DELETE pay': () => this.unsend(u), 'POST depart': () => this.depart(u), 'GET devices': () => json({ devices: this.devices(u) }), 'POST signoutall': () => this.signoutall(u), 'GET songs': () => json({ v: this.set.songsV, songs: this.licensed() }), 'POST student': b => this.student(u, b), 'POST join': b => this.join(u, b, ip), 'POST invite': () => this.newinvite(u), 'POST seat': b => this.unseat(u, b), 'POST quit': () => this.quit(u) }[`${req.method} ${path}`];
       if (!g) no(404, 'nothing'); return await g(req.method === 'GET' ? null : await this.body(req));
     } catch (e) { if (e instanceof Stop) return json({ error: e.message, ...e.more }, e.status); console.error(e.stack || e); return json({ error: 'broken' }, 500) }
   }
@@ -98,10 +102,11 @@ export class Store extends DurableObject {
   /* the four plans, as they are on sale now */
   plans() { const s = this.set; return [['student', s.stud, s.studOn, 1], ['solo', s.price, 1, 1], ['duo', s.duo, s.duoOn, 2], ['family', s.fam, s.famOn, s.seats]].filter(p => p[2]).map(([id, price, , seats]) => ({ id, price, seats })) }
   size(plan) { return plan === 'duo' ? 2 : plan === 'family' ? this.set.seats : 1 }
-  config() { const s = this.set; return { ready: +this.ready, must: s.must, open: s.open, contact: s.contact, notice: s.notice ? { id: s.noticeAt, text: s.notice } : null, plus: { on: +(!!s.plusOn && !!(s.vfOn || s.ipOn || s.pmOn)), days: s.days, plans: this.plans() }, ads: { on: s.adsOn, every: s.every }, songs: s.songsV } }
+  get selling() { const s = this.set; return +(!!s.plusOn && !!(s.vfOn || s.ipOn || s.pmOn || s.fwOn)) }
+  config() { const s = this.set; return { ready: +this.ready, must: s.must, open: s.open, contact: s.contact, notice: s.notice ? { id: s.noticeAt, text: s.notice } : null, plus: { on: this.selling, days: s.days, plans: this.plans() }, ads: { on: s.adsOn, every: s.every }, songs: s.songsV } }
   /* the signed-in answer: who you are, how to pay, and the ads to show */
   async hello(u) {
-    const s = this.set, me = this.me(u), pay = me.owner || me.host ? {} : { ...(s.vfOn && { vodafone: { no: s.vfNo, name: s.vfName } }), ...(s.ipOn && { instapay: { no: s.ipNo, link: s.ipLink } }), ...(s.pmOn && { paymob: { card: +!!s.pmCard, wallet: +!!s.pmWallet } }) };
+    const s = this.set, me = this.me(u), pay = me.owner || me.host ? {} : { ...(s.vfOn && { vodafone: { no: s.vfNo, name: s.vfName } }), ...(s.ipOn && { instapay: { no: s.ipNo, link: s.ipLink } }), ...(s.pmOn && { paymob: { card: +!!s.pmCard, wallet: +!!s.pmWallet } }), ...(s.fwOn && { fawry: { page: +!!s.fwPage } }) };
     return { ...this.config(), me, pay, list: me.plus || !s.adsOn ? [] : this.adlist(), lib: this.one('SELECT v FROM library WHERE user = ?', u.id)?.v || 0, help: this.unread(u), k: await this.pass(day()) };
   }
   /* a pass for playing licensed songs, new every day, so their addresses are no use to anyone else */
@@ -113,9 +118,9 @@ export class Store extends DurableObject {
   }
   people(h) { const n = this.size(h.plan) - 1; return n < 1 ? [] : this.all('SELECT u.id, u.name FROM seats s JOIN users u ON u.id = s.user WHERE s.head = ? ORDER BY s.at LIMIT ?', h.id, n) }
   me(u) {
-    const now = Date.now(), c = this.cover(u), p = this.one("SELECT id, kind, plan, amount, status, made, done, note FROM payments WHERE user = ? AND kind <> 'gift' AND status IN ('pending', 'rejected', 'paid') ORDER BY made DESC LIMIT 1", u.id); let ask = {}; try { ask = JSON.parse(u.ask || '{}') } catch { }
+    const now = Date.now(), c = this.cover(u), p = this.one("SELECT id, kind, plan, amount, status, ref, made, done, ends, note FROM payments WHERE user = ? AND kind <> 'gift' AND status IN ('pending', 'rejected', 'paid', 'code', 'expired', 'canceled') ORDER BY made DESC LIMIT 1", u.id); let ask = {}; try { ask = JSON.parse(u.ask || '{}') } catch { }
     const own = u.until > now && this.size(u.plan) > 1; if (own && !u.invite) { u.invite = rnd(8); this.run('UPDATE users SET invite = ? WHERE id = ?', u.invite, u.id) }
-    return { id: u.id, name: u.name, email: u.email, joined: u.joined, owner: +(u.role === 'owner'), ...c, ...(own && { group: { seats: this.size(u.plan), code: u.invite, people: this.people(u) } }), rescue: +!!this.one("SELECT 1 x FROM codes WHERE user = ? AND kind = 'rescue'", u.id), student: { ok: +(u.stud > now), until: u.stud, state: ask.state || '', why: ask.why || '' }, last: p && (p.status === 'pending' || now - (p.done || p.made) < 14 * DAY) ? p : null };
+    return { id: u.id, name: u.name, email: u.email, joined: u.joined, owner: +(u.role === 'owner'), ...c, ...(own && { group: { seats: this.size(u.plan), code: u.invite, people: this.people(u) } }), rescue: +!!this.one("SELECT 1 x FROM codes WHERE user = ? AND kind = 'rescue'", u.id), student: { ok: +(u.stud > now), until: u.stud, state: ask.state || '', why: ask.why || '' }, last: p && p.status !== 'canceled' && (p.status === 'pending' || p.status === 'code' || now - (p.done || p.made) < (p.status === 'expired' ? 2 : 14) * DAY) ? p : null };
   }
   adlist() { const now = Date.now(); return this.all('SELECT id, v, title, words, link, spot, weight, w, h FROM ads WHERE live = 1 AND (ends = 0 OR ends > ?) ORDER BY made DESC LIMIT 60', now).map(a => ({ ...a, pic: a.w ? `api/ad/${a.id}?v=${a.v}` : '' })) }
   picture(from, id) { const a = this.one(from === 'ads' ? 'SELECT mime, pic FROM ads WHERE id = ?' : 'SELECT pmime mime, pic FROM songs WHERE id = ?', id); if (!a?.pic) no(404, 'nothing'); return new Response(a.pic, { headers: { 'content-type': a.mime, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'" } }) }
@@ -167,10 +172,10 @@ export class Store extends DurableObject {
   /* a code to keep somewhere safe. It opens the account when the password is lost, without asking anyone */
   async rescue(u, b, ip) { this.limit('pw' + u.id, 10, HOUR); await this.check({ email: u.email, key: b.old }, ip); const c = await this.code(u, 'rescue', 16, 3650 * DAY); return json({ code: c.match(/.{4}/g).join('-'), ...await this.hello(u) }) }
   /* an account is erased with everything in it. The amounts stay, without a name, so the owner's sums stay right */
-  forget(u, own = 0) { this.wipe(u.id); return this.vault().erased(u.id, own) }
+  forget(u, own = 0) { for (const p of this.all("SELECT * FROM payments WHERE user = ? AND kind = 'fawry' AND status = 'code'", u.id)) this.shut(p); this.wipe(u.id); return this.vault().erased(u.id, own) }
   wipe(id) {
     if (this.one("SELECT 1 x FROM users WHERE id = ? AND role = 'owner'", id)) return; this.run('DELETE FROM seats WHERE user = ? OR head = ?', id, id); for (const t of ['sessions', 'codes', 'library']) this.run(`DELETE FROM ${t} WHERE user = ?`, id); this.run('DELETE FROM msgs WHERE talk IN (SELECT id FROM talks WHERE user = ?)', id); this.run('DELETE FROM talks WHERE user = ?', id);
-    this.run("UPDATE payments SET who = 'Deleted account', src = '', ref = '', note = '' WHERE user = ?", id); this.run("UPDATE payments SET status = 'canceled', done = ? WHERE user = ? AND status IN ('pending', 'started')", Date.now(), id); this.run("UPDATE log SET who = 'Deleted account' WHERE user = ?", id); this.run('DELETE FROM users WHERE id = ?', id);
+    this.run("UPDATE payments SET who = 'Deleted account', src = '', ref = '', note = '' WHERE user = ?", id); this.run("UPDATE payments SET status = 'canceled', done = ? WHERE user = ? AND status IN ('pending', 'started', 'code')", Date.now(), id); this.run("UPDATE log SET who = 'Deleted account' WHERE user = ?", id); this.run('DELETE FROM users WHERE id = ?', id);
   }
   /* a new password, with a code the owner gives */
   async code(u, kind, n, ms) { const c = rnd(n); this.run('DELETE FROM codes WHERE exp < ? OR (user = ? AND kind = ?)', Date.now(), u.id, kind); this.run('INSERT INTO codes(h, user, kind, exp) VALUES(?, ?, ?, ?)', await sha(`${kind}:${kind === 'hop' ? '' : u.id}:${c}`), u.id, kind, Date.now() + ms); return c }
@@ -200,9 +205,9 @@ export class Store extends DurableObject {
     for (const p of this.heap.values()) if (p.id[0] === 'l') this.run('INSERT INTO heard(song, month, n) SELECT id, ?, ? FROM songs WHERE id = ? ON CONFLICT(song, month) DO UPDATE SET n = n + excluded.n', p.d.slice(0, 7), p.n, p.id.slice(2)); this.heap.clear();
     for (const [id, [s, t]] of this.ads) this.run('UPDATE ads SET shows = shows + ?, taps = taps + ? WHERE id = ?', s, t, id); this.ads.clear(); for (const k in this.tally) if (this.tally[k]) { this.count(k, this.tally[k]); this.tally[k] = 0 }
   }
-  async alarm() { this.armed = false; this.flush(); if (this.set.swept !== day()) this.sweep(); if (this.ready && day(this.set.backAt) !== day() && Date.now() - this.set.backTry > HOUR) { this.save('backTry', Date.now()); await Backup.save(this, 'day') } }
+  async alarm() { this.armed = false; this.flush(); if (this.set.swept !== day()) this.sweep(); await this.codes(); if (this.ready && day(this.set.backAt) !== day() && Date.now() - this.set.backTry > HOUR) { this.save('backTry', Date.now()); await Backup.save(this, 'day') } }
   /* once a day: clear out what has run out */
-  sweep() { const now = Date.now(); this.save('swept', day()); this.run('DELETE FROM codes WHERE exp < ?', now); this.run('DELETE FROM sessions WHERE seen < ? OR (admin = 1 AND made < ?)', now - 200 * DAY, now - 7 * DAY); this.run("DELETE FROM payments WHERE status = 'started' AND made < ?", now - 7 * DAY); this.run('DELETE FROM plays WHERE day < ?', day(now - 60 * DAY)); this.run('DELETE FROM log WHERE at < ?', now - 400 * DAY); this.run('DELETE FROM oops WHERE last < ?', now - 30 * DAY);
+  sweep() { const now = Date.now(); this.save('swept', day()); this.run('DELETE FROM codes WHERE exp < ?', now); this.run('DELETE FROM sessions WHERE seen < ? OR (admin = 1 AND made < ?)', now - 200 * DAY, now - 7 * DAY); this.run("DELETE FROM payments WHERE status = 'started' AND made < ? OR status = 'expired' AND done < ?", now - 7 * DAY, now - 90 * DAY); this.run('DELETE FROM plays WHERE day < ?', day(now - 60 * DAY)); this.run('DELETE FROM log WHERE at < ?', now - 400 * DAY); this.run('DELETE FROM oops WHERE last < ?', now - 30 * DAY);
     this.run("DELETE FROM msgs WHERE at < ? OR talk IN (SELECT id FROM talks WHERE user = '' AND at < ?)", now - 400 * DAY, now - 60 * DAY); this.run("DELETE FROM talks WHERE user = '' AND at < ?", now - 60 * DAY); for (const u of this.all("SELECT id, plan, until FROM users WHERE until > ? AND until < ? AND told <> until AND role <> 'owner'", now, now + 3 * DAY)) { this.run('UPDATE users SET told = until WHERE id = ?', u.id); this.tell(u.id, 'soon', u) }
     for (const u of this.all('SELECT id, plan, until FROM users WHERE until <= ? AND until > ? AND told = until', now, now - 5 * DAY)) { this.run('UPDATE users SET told = 0 WHERE id = ?', u.id); this.tell(u.id, 'ended', u) } }
   top(cc, days = 14, max = 100, wait = 15) { const k = `${cc}|${days}|${max}`, c = this.tops.get(k); if (c && Date.now() - c.at < wait * MIN) return c.l; const l = this.all(`SELECT id, title, artist, SUM(n) n FROM plays WHERE day >= ? ${/^[A-Z]{2}$/.test(cc) ? 'AND cc = ?' : ''} GROUP BY id ORDER BY n DESC LIMIT ${max}`, ...[day(Date.now() - days * DAY), ...(/^[A-Z]{2}$/.test(cc) ? [cc] : [])]); this.tops.set(k, { at: Date.now(), l }); return l }
@@ -222,7 +227,7 @@ export class Store extends DurableObject {
     const s = this.set, kind = b.kind === 'instapay' ? 'instapay' : 'vodafone'; if (!s.plusOn || !(kind === 'instapay' ? s.ipOn : s.vfOn)) no(403, 'closed'); const w = this.wants(u, b); this.limit('send' + u.id, 12, DAY); const src = line(b.from, 60), ref = line(b.ref, 60); if (src.length < 4) no(400, 'from');
     const p = this.one("SELECT id FROM payments WHERE user = ? AND status = 'pending'", u.id); if (p) this.run('UPDATE payments SET kind = ?, src = ?, ref = ?, amount = ?, days = ?, plan = ?, made = ? WHERE id = ?', kind, src, ref, w.price, s.days, w.id, Date.now(), p.id); else this.run("INSERT INTO payments(id, user, who, kind, amount, days, plan, status, src, ref, made) VALUES(?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)", 'p' + rnd(9), u.id, `${u.name}, ${u.email}`, kind, w.price, s.days, w.id, src, ref, Date.now()); return json(await this.hello(u));
   }
-  async unsend(u) { this.run("UPDATE payments SET status = 'canceled', done = ? WHERE user = ? AND status = 'pending'", Date.now(), u.id); return json(await this.hello(u)) }
+  async unsend(u) { this.run("UPDATE payments SET status = 'canceled', done = ? WHERE user = ? AND status = 'pending'", Date.now(), u.id); for (const p of this.all("SELECT * FROM payments WHERE user = ? AND kind = 'fawry' AND status = 'code'", u.id)) this.shut(p); return json(await this.hello(u)) }
 
   /* ---------- students, and people who share a Duo or Family ---------- */
   fresh(u) { return this.one('SELECT * FROM users WHERE id = ?', u.id) }
@@ -238,21 +243,69 @@ export class Store extends DurableObject {
 
   /* cards and wallets: Paymob's own page takes the money, then tells us */
   async card(u, b, url) {
-    const s = this.set; if (!s.plusOn || !s.pmOn) no(403, 'closed'); this.limit('card' + u.id, 15, HOUR); const phone = String(b.phone || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^0(?=1\d{9}$)/, '+20').slice(0, 18); if (!/^\+?\d{10,17}$/.test(phone)) no(400, 'phone'); const w = this.wants(u, b), id = 'p' + rnd(15);
+    const s = this.set; if (!s.plusOn || !s.pmOn) no(403, 'closed'); this.limit('card' + u.id, 15, HOUR); const phone = String(b.phone || '').replace(/[٠-٩]/g, x => x.charCodeAt(0) - 1632).replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^0(?=1\d{9}$)/, '+20').slice(0, 18); if (!/^\+?\d{10,17}$/.test(phone)) no(400, 'phone'); const w = this.wants(u, b), id = 'p' + rnd(15);
     this.run("INSERT INTO payments(id, user, who, kind, amount, days, plan, status, made) VALUES(?, ?, ?, 'paymob', ?, ?, ?, 'started', ?)", id, u.id, `${u.name}, ${u.email}`, w.price, s.days, w.id, Date.now()); let r;
     try { r = await Paymob.start(this.keys(), { id, amount: w.price * 100, what: `Laffa Plus ${NAMES[w.id]}, ${s.days} days`, name: u.name, email: u.email, phone, hook: `${url.origin}/api/pay/hook`, back: `${url.origin}/api/pay/back` }) } catch (e) { this.run('DELETE FROM payments WHERE id = ?', id); console.error('Paymob', e.message); no(502, 'paymob') }
     this.run('UPDATE payments SET ord = ? WHERE id = ?', r.order || null, id); return json({ go: r.go });
   }
   keys() { const s = this.set; return { base: this.env.PAYMOB_BASE || 'https://accept.paymob.com', public: s.pmPublic, secret: s.pmSecret, hmac: s.pmHmac, ways: [s.pmCard, s.pmWallet].map(Number).filter(Boolean) } }
+  /* the money went back: the days it paid for go too */
+  returned(p, by) { if (p.status !== 'paid') return 'ignored'; this.run("UPDATE payments SET status = 'refunded', done = ? WHERE id = ?", Date.now(), p.id); this.run('UPDATE users SET until = MAX(0, until - ?) WHERE id = ?', p.days * DAY, p.user); this.count('money', -p.amount); this.log(`${by} returned a payment`, this.one('SELECT * FROM users WHERE id = ?', p.user)); this.tell(p.user, 'refunded', p); return 'returned' }
   /* one transaction, already checked to be from Paymob */
   settle(t) {
     const p = (t.order && this.one("SELECT * FROM payments WHERE ord = ? AND kind = 'paymob'", t.order)) || (t.mine && this.one("SELECT * FROM payments WHERE id = ? AND ord IS NULL AND kind = 'paymob'", t.mine)); if (!p) return 'unknown';
-    if (t.back) { if (p.status !== 'paid') return 'ignored'; this.run("UPDATE payments SET status = 'refunded', done = ? WHERE id = ?", Date.now(), p.id); this.run('UPDATE users SET until = MAX(0, until - ?) WHERE id = ?', p.days * DAY, p.user); this.count('money', -p.amount); this.log('Paymob returned a payment', this.one('SELECT * FROM users WHERE id = ?', p.user)); this.tell(p.user, 'refunded', p); return 'returned' }
+    if (t.back) return this.returned(p, 'Paymob');
     if (!t.ok) return 'failed'; if (t.currency !== 'EGP' || t.amount !== p.amount * 100) { console.error('Paymob amount', t.amount, p.amount); return 'amount' } if (p.status === 'paid') return 'paid'; if (this.one('SELECT 1 x FROM payments WHERE txn = ?', t.id)) return 'used'; this.paid(p, t.id); return 'paid';
   }
   async hook(b, url) { const t = await Paymob.read(b, url.searchParams.get('hmac') || '', this.set.pmHmac); if (!t) no(401, 'sign'); return json({ ok: this.settle(t) }) }
   /* the listener comes back from Paymob's page */
   async back(url) { const t = await Paymob.returned(url.searchParams, this.set.pmHmac), r = t ? this.settle(t) : url.searchParams.get('success') === 'true' ? 'wait' : 'failed'; return new Response(null, { status: 302, headers: { location: `${url.origin}/#/plus/${r === 'paid' ? 'done' : r === 'failed' ? 'failed' : 'wait'}`, 'cache-control': 'no-store' } }) }
+
+  /* ---------- Fawry: a code people pay in cash, and a page of Fawry's own for cards and wallets ---------- */
+  fawry() { const s = this.set; return { base: this.env.FAWRY_BASE || Fawry.home(s.fwLive), code: s.fwCode, key: s.fwKey } }
+  /* an Egyptian mobile number, however it is typed. Fawry needs it for the code, and Laffa doesn't keep it */
+  mobile(v) { const d = String(v || '').replace(/[٠-٩]/g, x => x.charCodeAt(0) - 1632).replace(/[^\d]/g, '').replace(/^(00)?20(?=1)/, '0').replace(/^1(?=\d{9}$)/, '01'); return /^01[0125]\d{8}$/.test(d) ? d : no(400, 'phone') }
+  order(u, w, url) {
+    const s = this.set, id = 'p' + rnd(15), now = Date.now(), ends = now + s.fwHours * HOUR; this.run("INSERT INTO payments(id, user, who, kind, amount, days, plan, status, made, ends) VALUES(?, ?, ?, 'fawry', ?, ?, ?, 'started', ?, ?)", id, u.id, `${u.name}, ${u.email}`, w.price, s.days, w.id, now, ends);
+    return { id, amount: w.price, item: 'laffa-' + w.id, what: `Laffa Plus ${NAMES[w.id]}, ${s.days} days`, email: u.email, ends, ar: u.lang === 'ar', hook: `${url.origin}/api/pay/fawry`, back: `${url.origin}/api/pay/fawry/${id}` };
+  }
+  drop(id, e) { this.run("DELETE FROM payments WHERE id = ? AND status = 'started'", id); console.error('Fawry', e.message); no(502, 'fawry') }
+  async fawrycode(u, b, url) {
+    const s = this.set; if (!s.plusOn || !s.fwOn) no(403, 'closed'); const w = this.wants(u, b), phone = this.mobile(b.phone), old = this.one("SELECT * FROM payments WHERE user = ? AND kind = 'fawry' AND status = 'code' ORDER BY made DESC LIMIT 1", u.id);
+    /* the code they have already is still good */
+    if (old && old.plan === w.id && old.amount === w.price && old.days === s.days && old.ends > Date.now() + HOUR) return json(await this.hello(u));
+    this.limit('fw' + u.id, 12, DAY); const o = this.order(u, w, url); let ref; try { ref = await Fawry.code(this.fawry(), { ...o, phone }) } catch (e) { this.drop(o.id, e) }
+    this.run("UPDATE payments SET status = 'code', ref = ? WHERE id = ? AND status = 'started'", ref, o.id); if (old) this.shut(old); return json(await this.hello(this.fresh(u)));
+  }
+  async fawrypage(u, b, url) {
+    const s = this.set; if (!s.plusOn || !s.fwOn || !s.fwPage) no(403, 'closed'); const w = this.wants(u, b), phone = this.mobile(b.phone); this.limit('fw' + u.id, 12, DAY); const o = this.order(u, w, url); try { return json({ go: await Fawry.page(this.fawry(), { ...o, phone }) }) } catch (e) { this.drop(o.id, e) }
+  }
+  /* closes a code nobody will use. If someone pays it after all, the payment still counts */
+  shut(p) { this.run("UPDATE payments SET status = 'canceled', done = ? WHERE id = ? AND status IN ('code', 'started')", Date.now(), p.id); if (p.ref) this.ctx.waitUntil(Fawry.cancel(this.fawry(), p.ref).catch(e => console.error('Fawry', e.message))) }
+  /* asks Fawry how an order stands, and does what follows. Never more often than the gap */
+  async ask(p, gap = 0) {
+    const now = Date.now(); if (now - (this.asked.get(p.id) || 0) < gap) return 'soon'; if (this.asked.size > 5000) this.asked.clear(); this.asked.set(p.id, now);
+    let f; try { f = await Fawry.look(this.fawry(), p.id) } catch (e) { console.error('Fawry', e.message); return 'net' } return this.landed(p.id, f);
+  }
+  landed(id, f) {
+    const p = this.one("SELECT * FROM payments WHERE id = ? AND kind = 'fawry'", id); if (!p || f.id && f.id !== id) return 'none'; const end = s => { this.run('UPDATE payments SET status = ?, done = ? WHERE id = ?', s, Date.now(), id); return s };
+    if (f.state === 'paid') { if (p.status === 'paid' || p.status === 'refunded') return p.status; if (f.amount !== p.amount) { console.error('Fawry amount', f.amount, p.amount); return 'amount' } if (f.ref && !p.ref) this.run('UPDATE payments SET ref = ? WHERE id = ?', f.ref, id); this.paid(p, 'f' + id); return 'paid' }
+    if (f.state === 'back') return this.returned(p, 'Fawry'); if (!['code', 'started'].includes(p.status)) return p.status; if (f.state === 'late') return end('expired'); if (f.state === 'off') return end('canceled');
+    /* someone went to Fawry's page and picked a code there */
+    if (f.state === 'wait' && p.status === 'started' && f.ref && /fawry/i.test(f.how)) { this.run("UPDATE payments SET status = 'code', ref = ? WHERE id = ?", f.ref, id); return 'code' } return f.state === 'wait' ? p.status === 'code' ? 'code' : 'wait' : f.state;
+  }
+  /* Fawry says something happened. Laffa asks Fawry itself. The message alone is only enough when Fawry can't be reached and the signature is right */
+  async fawryhook(b) { const m = await Fawry.read(b, this.set.fwKey); if (!m) no(400, 'bad'); const p = this.one("SELECT * FROM payments WHERE id = ? AND kind = 'fawry'", m.id); if (p && await this.ask(p, m.ok ? 0 : 10e3) === 'net' && m.ok) this.landed(m.id, m); return new Response(null, { status: 200 }) }
+  /* the listener comes back from Fawry's page */
+  async fawryback(id, url) { const p = this.one("SELECT * FROM payments WHERE id = ? AND kind = 'fawry'", id), r = p ? await this.ask(p) : 'none'; return new Response(null, { status: 302, headers: { location: `${url.origin}/#/plus${{ paid: '/done', code: '', wait: '/wait', net: '/wait' }[r] ?? '/failed'}`, 'cache-control': 'no-store' } }) }
+  /* "I paid it": looks at once */
+  async fawrycheck(u) { this.limit('chk' + u.id, 60, HOUR); const p = this.one("SELECT * FROM payments WHERE user = ? AND kind = 'fawry' AND status IN ('code', 'started', 'expired', 'canceled') AND made > ? ORDER BY made DESC LIMIT 1", u.id, Date.now() - 14 * DAY), r = p ? await this.ask(p, 3e3) : 'none'; return json({ ...await this.hello(this.fresh(u)), now: r === 'soon' ? p.status : r }) }
+  /* in case Fawry's message got lost: opening Laffa looks too, once a minute at most */
+  peek(u) { const p = this.one("SELECT * FROM payments WHERE user = ? AND kind = 'fawry' AND (status = 'code' OR status = 'started' AND made > ?) ORDER BY made DESC LIMIT 1", u.id, Date.now() - DAY); if (p) this.ctx.waitUntil(this.ask(p, 55e3)) }
+  /* codes whose time is over */
+  async codes() { const now = Date.now(); for (const p of this.all("SELECT * FROM payments WHERE kind = 'fawry' AND status IN ('code', 'started') AND ends < ? ORDER BY ends LIMIT 25", now - 10 * MIN)) if (['code', 'wait', 'none', 'failed'].includes(await this.ask(p, HOUR)) || now > p.ends + 3 * DAY) this.run("UPDATE payments SET status = 'expired', done = ? WHERE id = ? AND status IN ('code', 'started')", now, p.id) }
+  /* asks about an order that doesn't exist, to see whether Fawry knows the two values */
+  async tryfawry() { const k = this.fawry(); if (!k.code || !k.key) no(400, 'fwkeys'); this.limit('try', 20, HOUR); try { const f = await Fawry.look(k, 'ptry' + rnd(12)); return json(f.code === 9901 ? { ok: 0, said: 'code' } : f.code === 9946 ? { ok: 0, said: 'key' } : { ok: 1 }) } catch (e) { return json({ ok: 0, said: e.message.slice(0, 200) }) } }
 
   /* ---------- the admin page ---------- */
   async admin(req, url, path, ip) {
@@ -272,9 +325,9 @@ export class Store extends DurableObject {
     if (at === 'GET home') return json(this.home()); if (at === 'GET users') return see(this.users(q, V)); if (at === 'GET payments') return see(this.payments(q, V)); if (at === 'GET ads') { this.flush(); return json({ ads: this.all('SELECT id, title, words, link, spot, live, ends, weight, v, w, h, shows, taps, made FROM ads ORDER BY made DESC').map(a => ({ ...a, pic: a.w ? `api/ad/${a.id}?v=${a.v}` : '' })) }) }
     if (at === 'GET students') return see({ students: this.asks().map(a => ({ ...a, name: V.name(a.name), email: V.mail(a.email), card: V.no(a.card) })) }); if (at === 'GET songs') return json({ k: await this.pass(day()), songs: this.catalogue() }); if (at === 'GET songs.csv') return this.csv('licensed-songs', ['Month', 'Song', 'Singer', 'Permission from', 'Share %', 'Plays', 'All plays in Laffa that month', 'Income that month in EGP'], this.report());
     if (at === 'GET settings') return json(this.settings()); if (at === 'GET log') return see({ log: this.all('SELECT at, what, who FROM log ORDER BY id DESC LIMIT 200').map(l => ({ ...l, who: V.who(l.who) })) }); if (at === 'GET users.csv' || at === 'GET payments.csv') key();
-    if (at === 'POST settings') return this.change(b, me); if (at === 'POST paymob') return this.trykeys(url, me);
+    if (at === 'POST settings') return this.change(b, me); if (at === 'POST paymob') return this.trykeys(url, me); if (at === 'POST fawry') return this.tryfawry();
     if (at === 'GET users.csv') return this.csv('listeners', ['Name', 'Email', 'Joined', 'Last seen', 'Plan', 'Plus until', 'Blocked', 'Songs played', 'Country'], this.all('SELECT * FROM users ORDER BY joined').map(u => [u.name, u.email, day(u.joined), u.seen ? day(u.seen) : '', u.until > Date.now() ? NAMES[u.plan] : '', u.until ? day(u.until) : '', u.blocked ? 'yes' : '', u.plays, u.cc]));
-    if (at === 'GET payments.csv') return this.csv('payments', ['Date', 'Who', 'Plan', 'How', 'EGP', 'Days', 'Status', 'From', 'Reference'], this.all("SELECT * FROM payments WHERE status <> 'started' ORDER BY made").map(p => [day(p.made), p.who, NAMES[p.plan], p.kind, p.amount, p.days, p.status, p.src, p.ref]));
+    if (at === 'GET payments.csv') return this.csv('payments', ['Date', 'Who', 'Plan', 'How', 'EGP', 'Days', 'Status', 'From', 'Reference'], this.all("SELECT * FROM payments WHERE status NOT IN ('started', 'code', 'expired') ORDER BY made").map(p => [day(p.made), p.who, NAMES[p.plan], p.kind, p.amount, p.days, p.status, p.src, p.ref]));
     if (path.startsWith('users/')) { const u = this.one('SELECT * FROM users WHERE id = ?', id); if (!u) no(404, 'nothing'); return req.method === 'GET' ? see(this.person(u, V)) : await this.act(u, b, me, V) }
     if (path.startsWith('payments/') && req.method === 'POST') return this.decide(id, b); if (path.startsWith('songs') && req.method === 'POST') return this.song(id, b); if (path.startsWith('songs/') && req.method === 'DELETE') { const a = this.one('SELECT title, artist FROM songs WHERE id = ?', id); if (!a) no(404, 'nothing'); this.run('DELETE FROM parts WHERE song = ?', id); this.run('DELETE FROM songs WHERE id = ?', id); this.save('songsV', this.set.songsV + 1); this.log(`Deleted the song “${a.title}” by ${a.artist}`); return json({ ok: 1 }) }
     if (path.startsWith('ads') && req.method === 'POST') return this.advert(id, b); if (path.startsWith('ads/') && req.method === 'DELETE') { const a = this.one('SELECT title FROM ads WHERE id = ?', id); if (!a) no(404, 'nothing'); this.run('DELETE FROM ads WHERE id = ?', id); this.log(`Deleted the ad “${a.title}”`); return json({ ok: 1 }) }
@@ -311,19 +364,21 @@ export class Store extends DurableObject {
       case 'delete': this.log('Deleted an account'); await this.forget(u); return json({ gone: 1 });
     } no(400, 'bad');
   }
-  payments(q, V) { const s = ['pending', 'paid', 'rejected', 'refunded', 'canceled'].includes(q.get('s')) ? q.get('s') : '', page = num(q.get('p'), 0, 1e5, 0), w = s ? 'status = ?' : "status <> 'started' AND kind <> 'gift'", b = s ? [s] : []; return { total: this.one(`SELECT COUNT(*) n FROM payments WHERE ${w}`, ...b).n, page, size: 40, waiting: this.one("SELECT COUNT(*) n FROM payments WHERE status = 'pending'").n, payments: this.all(`SELECT id, user, who, kind, plan, amount, days, status, src, ref, txn, made, done, note FROM payments WHERE ${w} ORDER BY made DESC LIMIT 40 OFFSET ?`, ...b, page * 40).map(p => ({ ...p, who: V.who(p.who), src: V.no(p.src) })) } }
+  payments(q, V) { const s = ['pending', 'code', 'paid', 'rejected', 'refunded', 'canceled', 'expired'].includes(q.get('s')) ? q.get('s') : '', page = num(q.get('p'), 0, 1e5, 0), w = s ? 'status = ?' : "status <> 'started' AND kind <> 'gift'", b = s ? [s] : []; return { total: this.one(`SELECT COUNT(*) n FROM payments WHERE ${w}`, ...b).n, page, size: 40, waiting: this.one("SELECT COUNT(*) n FROM payments WHERE status = 'pending'").n, codes: this.one("SELECT COUNT(*) n FROM payments WHERE status = 'code'").n, payments: this.all(`SELECT id, user, who, kind, plan, amount, days, status, src, ref, txn, made, done, ends, note FROM payments WHERE ${w} ORDER BY made DESC LIMIT 40 OFFSET ?`, ...b, page * 40).map(p => ({ ...p, who: V.who(p.who), src: V.no(p.src) })) } }
   decide(id, b) {
-    const p = this.one('SELECT * FROM payments WHERE id = ?', id); if (!p) no(404, 'nothing'); const u = this.one('SELECT * FROM users WHERE id = ?', p.user), note = line(b.note, 200), sum = `${p.amount} EGP for ${NAMES[p.plan]}`;
+    const p = this.one('SELECT * FROM payments WHERE id = ?', id); if (!p) no(404, 'nothing'); const u = this.one('SELECT * FROM users WHERE id = ?', p.user), note = line(b.note, 200), sum = `${p.amount} EGP for ${NAMES[p.plan]}`; if (b.do === 'ask' && p.kind === 'fawry') return this.ask(p, 2e3).then(now => json({ ok: 1, now }));
     if (b.do === 'approve') { if (!['pending', 'rejected'].includes(p.status) || !u) no(409, 'done'); this.paid(p); this.log(`Approved ${sum}`, u) }
     else if (b.do === 'reject') { if (p.status !== 'pending') no(409, 'done'); this.run("UPDATE payments SET status = 'rejected', done = ?, note = ? WHERE id = ?", Date.now(), note, id); this.log(`Turned down ${sum}`, u); this.tell(p.user, 'rejected', { ...p, note }) }
     else if (b.do === 'refund') { if (p.status !== 'paid' || p.kind === 'gift') no(409, 'done'); this.run("UPDATE payments SET status = 'refunded', done = ?, note = ? WHERE id = ?", Date.now(), note, id); this.run('UPDATE users SET until = MAX(0, until - ?) WHERE id = ?', p.days * DAY, p.user); this.count('money', -p.amount); this.log(`Marked ${sum} as given back`, u); this.tell(p.user, 'refunded', p) } else no(400, 'bad'); return json({ ok: 1 });
   }
   settings() { const s = { ...this.set }; for (const k of ['swept', 'pepper', 'backTry', 'backAt', 'backBad']) delete s[k]; for (const k of SECRET) s[k] = s[k] ? '••••' + s[k].slice(-4) : ''; return { ...s, mode: /_live_/.test(this.set.pmSecret) ? 'live' : /_test_/.test(this.set.pmSecret) ? 'test' : '' } }
+  /* the mistakes people make with keys: copying the short form with dots in it, mixing the two up, or taking one from testing and one from live */
   change(b, me) {
-    const s = {}, flag = k => { if (k in b) s[k] = b[k] ? 1 : 0 }, text = (k, max) => { if (k in b) s[k] = line(b[k], max) }; ['must', 'open', 'plusOn', 'adsOn', 'vfOn', 'ipOn', 'pmOn', 'studOn', 'duoOn', 'famOn', 'helpOn', 'aiOn'].forEach(flag); if (['an hour', 'a few hours', 'a day', '2 days'].includes(b.usual)) s.usual = b.usual; [['contact', 120], ['notice', 240], ['vfNo', 30], ['vfName', 60], ['ipNo', 80], ['pmPublic', 300]].forEach(x => text(...x));
-    for (const k of ['price', 'stud', 'duo', 'fam']) if (k in b) s[k] = num(b[k], 1, 100000, BASE[k]); if ('seats' in b) s.seats = num(b.seats, 3, 10, 6); if ('days' in b) s.days = num(b.days, 1, 3660, 30); if ('every' in b) s.every = num(b.every, 1, 50, 4); if ('ipLink' in b) { s.ipLink = b.ipLink ? weburl(b.ipLink) : ''; if (b.ipLink && !/^https:\/\/([\w-]+\.)*(ipn\.eg|instapay\.eg)\//.test(s.ipLink)) no(400, 'iplink') }
-    for (const k of ['pmCard', 'pmWallet']) if (k in b) { s[k] = String(b[k] || '').replace(/\D/g, '').slice(0, 12) } for (const k of SECRET) if (b[k] && !String(b[k]).startsWith('••••')) s[k] = String(b[k]).trim().slice(0, 400); if (b.forgetPaymob) Object.assign(s, { pmOn: 0, pmPublic: '', pmSecret: '', pmHmac: '', pmCard: '', pmWallet: '' });
-    const n = { ...this.set, ...s }; if (n.vfOn && !/\d{8,}/.test(n.vfNo.replace(/\D/g, ''))) no(400, 'vfno'); if (n.ipOn && !n.ipNo && !n.ipLink) no(400, 'ipno'); if (n.pmOn && !(n.pmPublic && n.pmSecret && n.pmHmac && (n.pmCard || n.pmWallet))) no(400, 'pmkeys');
+    const s = {}, flag = k => { if (k in b) s[k] = b[k] ? 1 : 0 }, text = (k, max) => { if (k in b) s[k] = line(b[k], max) }; ['must', 'open', 'plusOn', 'adsOn', 'vfOn', 'ipOn', 'pmOn', 'fwOn', 'fwPage', 'fwLive', 'studOn', 'duoOn', 'famOn', 'helpOn', 'aiOn'].forEach(flag); if (['an hour', 'a few hours', 'a day', '2 days'].includes(b.usual)) s.usual = b.usual; [['contact', 120], ['notice', 240], ['vfNo', 30], ['vfName', 60], ['ipNo', 80], ['pmPublic', 300], ['fwCode', 80]].forEach(x => text(...x));
+    for (const k of ['price', 'stud', 'duo', 'fam']) if (k in b) s[k] = num(b[k], 1, 100000, BASE[k]); if ('seats' in b) s.seats = num(b.seats, 3, 10, 6); if ('days' in b) s.days = num(b.days, 1, 3660, 30); if ('every' in b) s.every = num(b.every, 1, 50, 4); if ('fwHours' in b) s.fwHours = num(b.fwHours, 1, 336, 48); if ('ipLink' in b) { s.ipLink = b.ipLink ? weburl(b.ipLink) : ''; if (b.ipLink && !/^https:\/\/([\w-]+\.)*(ipn\.eg|instapay\.eg)\//.test(s.ipLink)) no(400, 'iplink') }
+    for (const k of ['pmPublic', 'pmSecret', 'pmHmac', 'fwCode', 'fwKey']) { const v = String(b[k] || '').trim(); if (!v || v.startsWith('••••')) continue; if (/…|\.\.|•|\*\*|\s/.test(v)) no(400, 'cut', { at: k }); if (k === 'pmPublic' && /_sk_/.test(v) || k === 'pmSecret' && /_pk_/.test(v)) no(400, 'swap', { at: k }) }
+    for (const k of ['pmCard', 'pmWallet']) if (k in b) { s[k] = String(b[k] || '').replace(/\D/g, '').slice(0, 12) } for (const k of SECRET) if (b[k] && !String(b[k]).startsWith('••••')) s[k] = String(b[k]).trim().slice(0, 400); if (b.forgetFawry) Object.assign(s, { fwOn: 0, fwPage: 0, fwLive: 0, fwCode: '', fwKey: '' }); if (b.forgetPaymob) Object.assign(s, { pmOn: 0, pmPublic: '', pmSecret: '', pmHmac: '', pmCard: '', pmWallet: '' });
+    const n = { ...this.set, ...s }; if (n.vfOn && !/\d{8,}/.test(n.vfNo.replace(/\D/g, ''))) no(400, 'vfno'); if (n.ipOn && !n.ipNo && !n.ipLink) no(400, 'ipno'); if (n.pmOn && !(n.pmPublic && n.pmSecret && n.pmHmac && (n.pmCard || n.pmWallet))) no(400, 'pmkeys'); if (n.fwOn && !(n.fwCode && n.fwKey)) no(400, 'fwkeys'); const mode = v => /_(test|live)_/.exec(v)?.[1]; if (('pmPublic' in s || 'pmSecret' in s) && mode(n.pmPublic) && mode(n.pmSecret) && mode(n.pmPublic) !== mode(n.pmSecret)) no(400, 'modes', { at: 'pmSecret' });
     const said = []; for (const k in s) if (JSON.stringify(s[k]) !== JSON.stringify(this.set[k])) { this.save(k, s[k]); said.push(k) } if (said.includes('notice')) this.save('noticeAt', Date.now()); if (said.length) this.log(`Changed settings: ${said.map(k => SECRET.includes(k) ? k + ' (hidden)' : `${k} ${String(this.set[k]).slice(0, 40)}`).join(', ')}`, me); return json(this.settings());
   }
   /* asks Paymob for a payment page that nobody opens, to see if the keys work */
@@ -345,9 +400,9 @@ export class Store extends DurableObject {
   tell(id, k, d = {}) { const u = this.one('SELECT id, lang FROM users WHERE id = ?', id); if (!u) return; const T = this.talk('u' + id, id, 'done'), n = Help.note(k, d, T.lang || u.lang || 'en'); this.line(T, 'bot', n.text, n.acts); this.putTalk(T) }
   /* what the server knows that may explain a problem */
   known(u, b) {
-    const s = this.set, now = Date.now(), base = { now, days: s.days, usual: s.usual, plans: this.plans(), contact: s.contact, shop: +!!+(b.shop || 0), sale: +(!!s.plusOn && !!(s.vfOn || s.ipOn || s.pmOn)), ways: [s.vfOn && 'vodafone', s.ipOn && 'instapay', s.pmOn && s.pmCard && 'card', s.pmOn && s.pmWallet && 'wallet'].filter(Boolean) }; if (!u) return { ...base, guest: 1, name: '', plus: 0, plan: 'solo', until: 0, pays: [], devices: [], lib: null, student: {} };
+    const s = this.set, now = Date.now(), base = { now, days: s.days, usual: s.usual, plans: this.plans(), contact: s.contact, shop: +!!+(b.shop || 0), sale: this.selling, ways: [s.fwOn && 'fawry', s.vfOn && 'vodafone', s.ipOn && 'instapay', s.pmOn && s.pmCard && 'card', s.pmOn && s.pmWallet && 'wallet'].filter(Boolean) }; if (!u) return { ...base, guest: 1, name: '', plus: 0, plan: 'solo', until: 0, pays: [], devices: [], lib: null, student: {} };
     const m = this.me(u), l = this.one('SELECT at, data FROM library WHERE user = ?', u.id); let lib = null; if (l) try { const d = JSON.parse(l.data); lib = { liked: d.liked?.length || 0, lists: d.lists?.length || 0, at: l.at } } catch { }
-    return { ...base, guest: 0, name: u.name.split(' ')[0], plus: m.plus, plan: m.plan, until: m.until, host: m.host, owner: m.owner, group: m.group, student: m.student, lib, devices: [...new Set(this.devices(u).map(d => d.device))], pays: this.all("SELECT id, kind, plan, amount, status, made, done, note FROM payments WHERE user = ? AND kind <> 'gift' AND status IN ('pending', 'paid', 'rejected', 'started') AND (status <> 'started' OR made > ?) ORDER BY made DESC LIMIT 6", u.id, now - 2 * DAY) };
+    return { ...base, guest: 0, name: u.name.split(' ')[0], plus: m.plus, plan: m.plan, until: m.until, host: m.host, owner: m.owner, group: m.group, student: m.student, lib, devices: [...new Set(this.devices(u).map(d => d.device))], pays: this.all("SELECT id, kind, plan, amount, status, ref, made, done, ends, note FROM payments WHERE user = ? AND kind <> 'gift' AND status IN ('pending', 'paid', 'rejected', 'started', 'code', 'expired') AND (status NOT IN ('started', 'expired') OR made > ?) ORDER BY made DESC LIMIT 6", u.id, now - 2 * DAY) };
   }
   brain() { const at = this.env.AI_MOCK; return !this.set.aiOn ? null : at ? { run: (m, i) => fetch(at, { method: 'POST', body: JSON.stringify({ m, i }) }).then(r => r.ok ? r.json() : null) } : this.env.AI ? { run: (m, i) => Promise.race([this.env.AI.run(m, i), new Promise((_, x) => setTimeout(x, 9000, new Error('too slow')))]) } : null }
   async chat(T, u, b) {
