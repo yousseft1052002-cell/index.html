@@ -1,0 +1,13 @@
+Laffa's song lists
+
+Each line in these files is a short code made from an artist and a song title, followed by the id of the video on YouTube
+that plays the song. Nothing about any listener is in here.
+
+Made from:
+- LAION-DISCO-12M by LAION, Apache License 2.0
+  https://huggingface.co/datasets/laion/LAION-DISCO-12M
+  https://www.apache.org/licenses/LICENSE-2.0
+  Changed: only the video ids are kept, and the names are turned into codes.
+- ListenBrainz listening lists by the MetaBrainz Foundation, CC0
+  https://listenbrainz.org
+- Chart pages of Kworb (https://kworb.net) and public playlists and channels of artists on YouTube

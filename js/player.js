@@ -50,7 +50,7 @@ const Tube = (() => {
 const Play = (() => {
   const au = new Audio(); au.preload = 'auto'; au.setAttribute('playsinline', '');
   const st = { q: Array.isArray(S.q) ? S.q : [], i: S.qi, status: 'idle', shuffle: false, repeat: 'off', pos: 0, dur: 0, sleep: 0, song: null, tube: false };
-  if (!st.q[st.i]) { st.i = st.q.length ? 0 : -1 } if (st.i >= 0) { st.status = 'paused'; st.dur = st.q[st.i].dur || 0 }
+  if (!st.q[st.i]) { st.i = st.q.length ? 0 : -1 } if (st.i >= 0) { const t = st.q[st.i]; st.status = 'paused'; st.dur = t.k === 'd' && Tube.can(t) && t.len || t.dur || 0 }
   let hls = null, timer = 0, tries = 0, my = 0, order = null, heard = 0, warm = false, fading = 0, lost = 0, since = 0, stall = 0, calm = 0, misses = 0; const app = !!window.LaffaAndroid;
   /* the slider follows the ear: half way sounds about half as loud */
   const ear = v => v ** 1.7; let even = 1, ramp = 0;
@@ -74,12 +74,12 @@ const Play = (() => {
   function halt(keep) { clearTimeout(timer); clearTimeout(heard); clearTimeout(stall); deaf(); if (hls) { hls.destroy(); hls = null } if (keep && st.tube) Tube.toggle(false); else { Tube.stop(); st.tube = false } }
   /* flow: the list is moving on (1) or back (-1), so a famous song without a full version is passed over instead of cut short */
   async function start(at = 0, flow) {
-    const t = cur(); if (!t) return; if (flow && Tube.can() && t.k === 'd' && !Tube.can(t) && ++misses < 15 && st.q.some(x => x.k !== 'd' || Tube.can(x))) return step(flow < 0 ? -1 : 1, true); const n = ++my, whole = Tube.can(t) && !(app && document.hidden); halt(whole); au.pause(); st.pos = at; st.dur = live(t) ? 0 : whole ? t.len || 0 : t.dur; st.song = live(t) && t.now && Date.now() - t.now.at < 6e4 ? t.now : null; st.status = ''; st.ad = false; set('loading'); st.lufs = null; tell('item'); remember(); if (!whole) level(t, n);
+    const t = cur(); if (!t) return; if (flow && Tube.can() && t.k === 'd' && !Tube.can(t) && ++misses < 15 && st.q.some(x => x.k !== 'd' || Tube.can(x))) return step(flow < 0 ? -1 : 1, true); const n = ++my, whole = Tube.can(t) && !(app && document.hidden); halt(whole); au.pause(); st.pos = at; st.dur = live(t) ? 0 : whole ? t.len || 0 : t.dur; st.song = live(t) && t.now && Date.now() - t.now.at < 6e4 ? t.now : null; st.status = ''; st.ad = st.cut = false; set('loading'); st.lufs = null; tell('item'); remember(); if (!whole) level(t, n);
     if (live(t)) { Noise.on(); Api.played(t.id) } else Noise.off();
     timer = setTimeout(() => n === my && st.status === 'loading' && drops(), live(t) ? odd(t) ? 6500 : 11000 : 22000);
     try {
       if (whole) { try { return await tube(t, n, at, flow) } catch (e) { if (n !== my) return; const net = navigator.onLine !== false, gone = e.message === 'none'; if (gone) Tube.miss(t); if (flow && net && ++misses < 15 && st.q.length > 1) return step(flow < 0 ? -1 : 1, true); Tube.stop(); st.tube = false; st.dur = t.dur; tell('item'); level(t, n); if (!flow && net) say(gone ? 'This one has only a 30-second preview.' : 'YouTube isn’t answering, so this is the 30-second preview.') } }
-      let mineU = ''; if (Files.has(t)) { mineU = await Files.link(t.id).catch(() => ''); if (n !== my) return } st.local = !!mineU;
+      st.cut = t.k === 'd'; let mineU = ''; if (Files.has(t)) { mineU = await Files.link(t.id).catch(() => ''); if (n !== my) return } st.local = !!mineU;
       const src = mineU ? mineU : t.k === 'a' ? Api.stream(t.id, t.again) : t.k === 'd' ? (Api.fresh(t) ? t.p : await Api.preview(t.id)) : t.via || t.url; if (n !== my) return; if (!src) return fail(); if (t.k === 'd') t.p = src;
       if (t.hls || /\.m3u8(\?|$)/.test(src)) await playHls(src, n); else { au.src = src; if (at > 1) au.currentTime = at; await go(n) }
     } catch { if (n === my) drops() }
