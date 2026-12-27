@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" data-sky="night">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob:; connect-src 'self' https: http: data: blob:; font-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<title>Laffa</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The whole world on one record. Famous songs in full, live radio from more than 200 countries, and independent artists, free on every phone and laptop.">
+<meta name="theme-color" content="#2B1533">
+<meta name="apple-mobile-web-app-title" content="Laffa"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Laffa لفّة"><meta property="og:description" content="The whole world on one record. Famous songs in full, live radio, and independent artists."><meta property="og:type" content="website"><meta property="og:image" content="share.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png" type="image/png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/more.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the music</a>
+<nav class="side" aria-label="Main">
+  <a class="logo" href="#/">Laffa <span lang="ar">لفّة</span></a>
+  <div class="nav" id="nav"></div>
+  <div class="mine" id="mine"></div>
+  <a class="side-b" id="getplus" href="#/plus" hidden></a>
+  <button class="side-b" id="getapp" data-act="install" hidden></button>
+  <a class="side-b" id="gethelp" href="#/help"></a>
+  <button class="side-b" id="setbtn" data-act="settings"></button>
+  <a class="me" id="me" href="#/account" hidden></a>
+</nav>
+<main id="main" tabindex="-1"></main>
+<footer class="bar" id="bar" aria-label="Player">
+  <div class="what"><button class="open" data-act="now"><span id="b-art"></span><span class="txt"><b id="b-t" dir="auto">Nothing playing yet</b><small id="b-a" dir="auto">Press play to hear the radio</small><span class="vh">Open the player</span></span></button><button class="ic" id="b-like" data-act="like" aria-pressed="false" hidden></button></div>
+  <div class="ctl">
+    <div class="btns"><button class="ic tog wide" data-act="shuffle" aria-label="Shuffle"></button><button class="ic wide" data-act="prev" aria-label="Previous"></button><button class="pp" data-act="toggle" aria-label="Play"></button><button class="ic" data-act="next" aria-label="Next"></button><button class="ic tog wide" data-act="loop" aria-label="Repeat"></button></div>
+    <div class="time" id="b-time"><output>0:00</output><input type="range" data-seek id="b-seek" min="0" max="1" step="0.1" value="0" aria-label="Position in the song"><output>0:00</output></div>
+    <p class="time live" id="b-live" hidden></p>
+  </div>
+  <div class="xtra"><button class="ic" data-act="now" id="b-queue" aria-label="Up next"></button><button class="ic tog" data-act="sleep" id="b-sleep" aria-label="Sleep timer"></button><button class="ic" data-act="mute" aria-label="Mute"></button><input type="range" data-vol id="b-vol" min="0" max="1" step="0.01" aria-label="Volume"></div>
+  <i class="thin" aria-hidden="true"></i>
+</footer>
+<div class="dock" id="dock" hidden></div>
+<nav class="tabs" id="tabs" aria-label="Main"></nav>
+<section class="now" id="now" aria-label="Now playing" hidden></section>
+<section class="gate" id="gate" aria-label="Welcome to Laffa" hidden></section>
+<dialog id="dlg" aria-label="Laffa"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<noscript><p style="position:fixed;inset:0;z-index:99;margin:0;padding:15vh 28px;background:#2B1533;color:#FFF3E4;font:20px/1.5 sans-serif">Laffa needs JavaScript. Turn it on in your browser and open this page again.</p></noscript>
+<script src="js/old.js"></script>
+<script src="js/data.js"></script>
+<script src="js/radio.js"></script>
+<script src="js/util.js"></script>
+<script src="js/words.js"></script>
+<script src="js/site.js"></script>
+<script src="js/key.js"></script>
+<script src="js/sky.js"></script>
+<script src="js/safe.js"></script>
+<script src="js/cat.js"></script>
+<script src="js/api.js"></script>
+<script src="js/files.js"></script>
+<script src="js/level.js"></script>
+<script src="js/player.js"></script>
+<script src="js/me.js"></script>
+<script src="js/ads.js"></script>
+<script src="js/deck.js"></script>
+<script src="js/views.js"></script>
+<script src="js/air.js"></script>
+<script src="js/plus.js"></script>
+<script src="js/help.js"></script>
+<script src="js/gate.js"></script>
+<script src="js/move.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

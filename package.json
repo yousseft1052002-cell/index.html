@@ -1,0 +1,9 @@
+{
+  "name": "laffa",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Laffa: free music from all over the world. The website, the accounts and the admin page.",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4" }
+}

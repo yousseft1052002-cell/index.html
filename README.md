@@ -1,0 +1,31 @@
+# Laffa لفّة
+
+The whole world on one record: famous songs in full, live radio from more than 200 countries, and independent artists.
+
+This branch holds the website, the accounts, the admin page and the song lists. It runs on Cloudflare's free plan.
+
+| Folder | What is in it |
+| --- | --- |
+| `site/` | The app and the admin page, as people see them |
+| `site/c1/` | The song lists, made from open data |
+| `server/` | Accounts, plans, payments, ads, help and backups |
+
+## Put it online
+
+1. In the Cloudflare dashboard open **Workers & Pages**, press **Create application**, then **GitHub**, and choose this repository.
+2. Name it `laffa`, keep the branch `main`, and press **Save and Deploy**.
+3. Open the address it gives you with `/admin` at the end and make the owner's account. The first person to do this is the owner.
+
+Every change to this branch goes online by itself.
+
+## Nothing secret lives here
+
+Payment keys, wallet numbers and customer data are typed into the admin page and kept in the database, never in this repository.
+
+## Where the music comes from
+
+- Famous songs play in YouTube's own player, from the channels that put them there.
+- Song names and singers come from [MusicBrainz](https://musicbrainz.org), and how often songs are played from [ListenBrainz](https://listenbrainz.org). Laffa only holds sums, never anyone's listening.
+- Independent artists come from [Audius](https://audius.co), under the terms each artist chose.
+- Radio stations come from the [Radio Browser](https://www.radio-browser.info) community.
+- The letters are [Lalezar](https://github.com/BornaIz/Lalezar) and [Readex Pro](https://github.com/ThomasJockin/readexpro), both under the SIL Open Font License.

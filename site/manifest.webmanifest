@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "Laffa: World Music & Radio",
+  "short_name": "Laffa",
+  "description": "Spin the globe like a record to hear live radio from any country, play full songs by independent artists, and find every artist from A to Z.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2B1533",
+  "theme_color": "#2B1533",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "World radio", "url": "./#/world", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Search", "url": "./#/search", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Downloads", "url": "./#/downloads", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

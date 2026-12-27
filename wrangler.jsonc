@@ -1,0 +1,15 @@
+{
+  // Laffa on Cloudflare. "npx wrangler deploy" puts the website, the server and its database online.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "laffa",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/api/*"], "not_found_handling": "none" },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }, { "name": "VAULT", "class_name": "Vault" }] },
+  "exports": { "Store": { "type": "durable-object", "storage": "sqlite" }, "Vault": { "type": "durable-object", "storage": "sqlite" } },
+  // a small language model that sorts messages to support. It is part of the free plan
+  "ai": { "binding": "AI" },
+  // only errors are written down. The record of every visit, with addresses in it, is off
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
+  "workers_dev": true
+}
