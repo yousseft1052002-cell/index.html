@@ -85,6 +85,7 @@ const Api = (() => {
     crate: k => memo('cr' + k, 60, async () => { const ids = k ? DATA.free[k] : Object.values(DATA.free).flatMap(l => l.slice(0, 7)), got = []; for (let i = 0; i < ids.length; i += 50) got.push(...await audiusMany(ids.slice(i, i + 50))); const at = Object.fromEntries(got.map(t => [t.id, t])); return songsA(ids.map(i => at[i]).filter(Boolean), true).filter(t => t.dl) }),
     /* full songs by Arab artists, picked by hand */
     arab: () => memo('arab', 60, async () => { const got = await audiusMany(DATA.arab), at = Object.fromEntries(got.map(t => [t.id, t])); return songsA(DATA.arab.map(i => at[i]).filter(Boolean), true) }),
+    byIds: async ids => songsA(await audiusMany(ids), true),
     trending: (o = {}) => memo('tr' + qs(o), 20, async () => short(songsA(await audius('/tracks/trending', { limit: 100, time: 'week', ...o })))),
     rising: () => memo('ug', 20, async () => short(songsA(await audius('/tracks/trending/underground', { limit: 60 })))),
     mood: m => memo('md' + m, 60, async () => short(songsA(await audius('/tracks/search', { query: '', mood: m, sort_method: 'popular', limit: 60 })))),

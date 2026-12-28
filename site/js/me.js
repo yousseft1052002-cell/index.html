@@ -63,7 +63,7 @@ const Me = (() => {
 
   /* ---- counts: which songs are played, never by whom, and how often an ad was seen ---- */
   const plays = []; let shown = {}, told = 0, got = null;
-  document.addEventListener('play:item', () => { got = null }); document.addEventListener('play:time', () => { const t = Play.cur(), k = t && t.k + t.id; if (!t || Play.live(t) || got === k || Play.st.pos < Math.min(30, (Play.st.dur || 60) * .6)) return; got = k; plays.push([`${t.k}:${t.id}`, t.title, t.artist]) });
+  document.addEventListener('play:item', () => { got = null }); document.addEventListener('play:time', () => { const t = Play.cur(), k = t && t.k + t.id; if (!t || Play.live(t) || got === k || Play.st.pos < Math.min(30, (Play.st.dur || 60) * .6)) return; got = k; plays.push([`${t.k}:${t.id}`, t.title, t.artist, ...(t.k === 'y' && t.aid ? [t.aid] : [])]) });
   const adSeen = (id, tap) => { const c = shown[id] ??= [0, 0]; c[tap ? 1 : 0]++ };
   async function beat(end) { if (!a.token) return; const b = { plays: plays.splice(0, 60), ads: shown }; shown = {}; told = Date.now(); try { took(await call('POST', 'beat', b, { last: end })) } catch (e) { if (e.code === 'net' && !end) { plays.unshift(...b.plays); for (const i in b.ads) { const c = shown[i] ??= [0, 0]; c[0] += b.ads[i][0]; c[1] += b.ads[i][1] } } } if (!end && M.lib > (a.v || 0)) sync(true) }
   setInterval(() => { if (!document.hidden && Date.now() - told > 29e4) beat() }, 30000); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (plays.length || Object.keys(shown).length) beat(true) } else if (Date.now() - (M.fresh || 0) > 12e4) beat() });

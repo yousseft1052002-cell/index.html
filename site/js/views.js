@@ -17,7 +17,7 @@ const byline = t => t.aid ? h`<a href="#/artist/${t.k === 'a' ? 'a' : 'y'}/${t.a
 
 const metaOf = t => h`<span class="meta">${t.dur ? mmss(t.dur) : ''}</span>`;
 const song = (t, i, l, o = {}) => h`<li class="row${Play.isOn(t) ? ' cur' : ''}" data-k="${keyOf(t)}"><button class="hit" data-act="play" data-l="${l}" data-i="${i}"><span class="vh">Play ${t.title} by ${t.artist}</span></button>
-  ${o.rank && h`<span class="rank">${i + 1}</span>`}${o.flat ? '' : h`<span style="position:relative">${art(t)}${EQ}</span>`}
+  ${o.rank && h`<span class="rank">${i + 1}${o.moves && moved(o.moves[i])}</span>`}${o.flat ? '' : h`<span style="position:relative">${art(t)}${EQ}</span>`}
   <span class="txt"><b dir="auto">${t.title}</b><small dir="auto">${t.ex && h`<abbr title="Explicit">E</abbr> `}${byline(t)}${tick(t)}</small></span>
   ${metaOf(t)}${getBtn(t, l, i)}${heart(t, l, i)}${more(t, l, i)}</li>`;
 const tuned = (s, i, l, o = {}) => h`<li class="row${Play.isOn(s) ? ' cur' : ''}" data-k="${keyOf(s)}"><button class="hit" data-act="play" data-l="${l}" data-i="${i}"><span class="vh">Play ${s.name}</span></button>
@@ -125,7 +125,8 @@ View.home = () => ({
   html: h`<div class="home"><div class="stage"><span class="brand">Laffa <span lang="ar">لفّة</span></span><a class="ic accb" href="#/account" aria-label="Your account and help">${I('person')}<em class="news" data-news hidden></em></a><button class="ic gear" data-act="settings" aria-label="Settings">${I('gear')}</button><div id="deck"></div><div class="words" id="words"></div></div>
     <div class="paper cut">
     ${S.recent.length > 2 && sec('again', 'Back to it', { play: 1, link: '#/library/history', body: rows(S.recent.slice(0, 6), { c2: true, where: true, tight: true }) })}
-    ${sec('hits', LANDS.has(C.home) ? `Most played in ${C.by[C.home].name}` : 'Most played in the world', { play: 1, link: '#/hits/' + landOf(C.home), c2: true, n: 10, note: wholeNote() })}
+    ${sec('hits', LANDS.has(C.home) ? `${C.by[C.home].name} Top 10` : 'Most played in the world', { play: 1, link: LANDS.has(C.home) ? '#/top/' + C.home : '#/hits/world', more: LANDS.has(C.home) && 'Open the album', c2: true, n: 10, note: wholeNote() })}
+    ${sec('tops', 'Top 10 of every country', { link: '#/tops', n: 3, note: TOPNOTE, btn: h`<span class="byarr"><button data-by="-1" aria-label="Albums before" hidden>${I('back')}</button><button data-by="1" aria-label="Albums after" hidden>${I('back')}</button></span>`, body: h`<div class="strip" aria-hidden="true">${Array.from({ length: 8 }, () => h`<span class="sleeve ghost"><span class="cov"><span class="art"></span></span></span>`)}</div>` })}
     ${Me.songs.length > 0 && sec('lic', 'Licensed to Laffa', { play: 1, link: Me.songs.length > 6 && '#/licensed', c2: true, note: 'The owners of these songs gave Laffa written permission. They play here with no YouTube, and most can be downloaded.', body: rows(Api.licensed().slice(0, 6), { c2: true }) })}
     ${C.home === 'EG' && S.whole && sec('street', 'Mahraganat and sha3by', { play: 1, link: '#/genre/mahraganat', c2: true, n: 10, note: 'Shakosh, Bika, Essam Sasa and more, in full.' })}
     ${sec('stars', 'Famous artists, nonstop', { link: '#/nonstop', note: 'Each record is a station that plays one artist all day, in full songs. Tap it and it plays.', body: h`<div class="strip recs">${Air.stars().slice(0, 24).map(rec)}</div>` })}
@@ -145,12 +146,12 @@ View.home = () => ({
     const draw = () => { const b = $('#words'); if (!b) return; const c = C.by[Tuner.cc]; b.innerHTML = String(h`<p class="when">${Tuner.when(c, Tuner.place)}</p><h1 class="place${c.name.length > 11 ? ' lg' : ''}">${c.name}</h1><div class="air" data-air="" aria-live="polite">${airLine()}</div><div class="acts" data-tb>${tuneButtons()}</div><p class="hint">Turn the record or tap a country to hear its radio.</p>`) };
     Tuner.attach($('#deck'), 'home', draw); notch();
     if ($('#street')) fill('street', () => Api.street(), d => rows(d.slice(0, 10), { c2: true }), { c2: true, n: 10, quiet: true });
-    fill('hits', () => hitsOf(landOf(C.home)), d => rows(d.slice(0, 10), { c2: true, rank: true }), { c2: true, n: 10 });
+    let day = null; if (LANDS.has(C.home)) fill('hits', () => Tops.album(C.home).then(a => (day = a.moves, a.songs)), d => rows(d, { c2: true, rank: true, moves: day }), { c2: true, n: 10 }); else fill('hits', () => hitsOf('world'), d => rows(d.slice(0, 10), { c2: true, rank: true }), { c2: true, n: 10 }); const shut = topShelf();
     if (C.arab) fill('arab', () => Api.arab(), d => rows(d.slice(0, 10), { c2: true }), { c2: true, n: 10 });
     fill('free', () => Api.trending(), d => rows(d.slice(0, 10), { c2: true, rank: true }), { c2: true, n: 10 });
     fill('keep', async () => mix(await Api.crate()).slice(0, 6), d => rows(d, { c2: true }), { c2: true }); fill('lists', () => Api.lists(), d => strip(d.slice(0, 16)));
     fill('rising', () => Api.rising(), d => rows(d.slice(0, 8), { c2: true }), { c2: true });
-    const quiet = onAir('air', 10, 6); return () => { quiet(); Tuner.detach() };
+    const quiet = onAir('air', 10, 6); return () => { quiet(); shut(); Tuner.detach() };
   }
 });
 const notch = () => { const l = Tuner.deck?.l, p = $('.paper.cut'); if (l && p) p.style.setProperty('--nx', Math.min(l.cx, innerWidth - 40) + 'px') };
@@ -178,9 +179,9 @@ View.world = cc => {
           ${Tuner.state === 'fail' ? h`<div class="oops"><p>The radio list didn’t load. Check your connection and try again.</p><button class="btn sm" data-act="retune">Try again</button></div>` : Tuner.state === 'none' ? h`<div class="blank"><h3>Nothing on air</h3><p class="note">No station in ${c.name} is answering right now. Spin the world, or pick a neighbour.</p></div>` : h`
           <section class="sec" style="margin-top:0"><header><h2>On the radio</h2></header>${Tuner.list.length > 5 && h`<div class="chips" role="group" aria-label="Kind of station"><button class="chip" data-kind="" aria-pressed="${yn(!kind)}">All</button>${kinds.map(([k]) => h`<button class="chip" data-kind="${k}" aria-pressed="${yn(kind === k)}">${k}</button>`)}${best > 1 && h`<button class="chip" data-kind="best" aria-pressed="${yn(kind === 'best')}">High quality</button>`}${light > 1 && h`<button class="chip" data-kind="light" aria-pressed="${yn(kind === 'light')}">Light on data</button>`}</div>`}
           ${Tuner.list.length ? h`${rows(open ? l : l.slice(0, 9), { full: 1 })}${!open && l.length > 9 && h`<button class="btn sm more" id="allst">Show all ${l.length}</button>`}` : ghosts(8)}</section>`}
-          ${LANDS.has(Tuner.cc) && h`<section class="sec" id="cchits"><header><h2>Most played in ${c.name}</h2><a href="#/hits/${Tuner.cc}">See all</a></header><div class="body">${ghosts(5)}</div></section>`}`);
+          ${LANDS.has(Tuner.cc) && h`<section class="sec" id="cchits"><header><h2>${c.name} Top 10</h2><a href="#/top/${Tuner.cc}">Open the album</a></header><div class="body">${ghosts(5)}</div></section>`}`);
         $$('[data-kind]', b).forEach(x => x.onclick = () => { kind = x.dataset.kind; open = false; draw(); $(`[data-kind="${kind}"]`, b)?.focus({ preventScroll: true }) }); const a = $('#allst', b); if (a) a.onclick = () => { open = true; draw() };
-        if (LANDS.has(Tuner.cc)) fill('cchits', () => hitsOf(Tuner.cc), d => rows(d.slice(0, 5), { rank: true }), { n: 5, quiet: true });
+        if (LANDS.has(Tuner.cc)) fill('cchits', () => Tops.album(Tuner.cc).then(a => a.songs), d => rows(d.slice(0, 5), { rank: true }), { n: 5, quiet: true });
       };
       Tuner.attach($('#deck'), 'world', draw);
       $('#findcc').oninput = e => { const q = plain(e.target.value); $$('.region').forEach(r => { let any = false; $$('.poster', r).forEach(p => { const c = C.by[p.dataset.cc], ok = !q || plain(c.name).includes(q) || plain(c.ar).includes(q) || plain(c.city).includes(q); p.hidden = !ok; any ||= ok }); r.hidden = !any }) };
@@ -219,7 +220,7 @@ View.artists = path => {
 /* search: everything at once, best free options first */
 View.search = q0 => {
   const q = decodeURIComponent(q0 || ''); let tab = 'all';
-  const browse = h`${sec('az', 'Every artist, A to Z', { link: '#/artists', more: 'Open the crate', body: crateRow() })}${sec('genres', 'Genres', { body: shelf(GENRES.map(g => ({ ...g, to: '#/genre/' + g.id }))) })}${sec('moods', 'Moods', { note: 'Tap one and it starts playing, in full.', body: shelf(MOODS.map(m => ({ ...m, to: '#/mood/' + m.id })), 3) })}${sec('charts', 'Most played, by country', { body: h`<div class="chips"><a class="chip" href="#/hits/world">Worldwide</a>${chartList().map(c => h`<a class="chip" href="#/hits/${c.c}">${c.name}</a>`)}</div>` })}`;
+  const browse = h`${sec('az', 'Every artist, A to Z', { link: '#/artists', more: 'Open the crate', body: crateRow() })}${sec('genres', 'Genres', { body: shelf(GENRES.map(g => ({ ...g, to: '#/genre/' + g.id }))) })}${sec('moods', 'Moods', { note: 'Tap one and it starts playing, in full.', body: shelf(MOODS.map(m => ({ ...m, to: '#/mood/' + m.id })), 3) })}${sec('charts', 'Most played, by the singers’ country', { body: h`<div class="chips"><a class="chip" href="#/hits/world">Worldwide</a>${chartList().map(c => h`<a class="chip" href="#/hits/${c.c}">${c.name}</a>`)}</div>` })}`;
   return {
     title: 'Search', stay: true,
     html: h`<div class="bandhead"><h1 class="vh">Search</h1><label class="field" style="margin-top:0">${I('search')}<input id="q" type="search" value="${q}" placeholder="Songs, artists, stations, countries" autocomplete="off" enterkeyhint="search" aria-label="Search for songs, artists, stations and countries"><button class="ic" id="qx" type="button" aria-label="Clear search" ${!q && new Html('hidden')}>${I('close')}</button></label></div><div class="paper" id="found">${q ? '' : browse}</div>`,
@@ -252,7 +253,7 @@ View.search = q0 => {
 const chartList = () => [...LANDS].map(c => C.by[c]).filter(Boolean).sort((a, b) => (b.r === C.by[C.home].r) - (a.r === C.by[C.home].r) || a.name.localeCompare(b.name));
 
 /* artist, album and playlist pages */
-const heroOf = (o, pic, btns) => h`<div class="hero"><div class="face ${o.sq && 'sq'} ${!pic && 'gen'}" style="--c:${hue(o.title)};${pic && new Html(`background-image:url('${esc(pic).replace(/&#39;/g, '%27')}')`)}">${!pic && initial(o.title)}</div><div><button class="back" data-act="back">${I('back')}Back</button><h1 dir="auto"><bdi>${o.title}</bdi>${o.tick || ''}</h1>${o.ar && plain(o.ar) !== plain(o.title) && h`<p class="aka" lang="ar">${o.ar}</p>`}<p class="sub">${o.sub}</p><div class="acts">${btns}</div></div></div>`;
+const heroOf = (o, pic, btns) => h`<div class="hero"><div class="face ${o.face ? 'sq cov10' : o.sq && 'sq'} ${!pic && !o.face && 'gen'}" style="--c:${hue(o.title)};${pic && new Html(`background-image:url('${esc(pic).replace(/&#39;/g, '%27')}')`)}">${o.face || !pic && initial(o.title)}</div><div><button class="back" data-act="back">${I('back')}Back</button><h1 dir="auto"><bdi>${o.title}</bdi>${o.tick || ''}</h1>${o.ar && plain(o.ar) !== plain(o.title) && h`<p class="aka" lang="ar">${o.ar}</p>`}<p class="sub">${o.sub}</p><div class="acts">${btns}</div></div></div>`;
 const playAll = l => h`<button class="btn go" data-act="all" data-l="${l}">${I('play')}Play</button><button class="btn" data-act="allmix" data-l="${l}">${I('shuffle')}Shuffle</button>`;
 const loading = title => ({ title, html: h`<div class="hero"><div><button class="back" data-act="back">${I('back')}Back</button><h1>${title}</h1></div></div><div class="paper">${ghosts(8)}</div>` });
 const failed = (e, again) => { reach(); $('#main').innerHTML = String(h`<div class="bandhead"><button class="back" data-act="back">${I('back')}Back</button><h1>This page didn’t load</h1></div><div class="paper"><div class="oops"><p>Check your connection and try again.</p><button class="btn sm" id="again">Try again</button></div></div>`); $('#again').onclick = again };
@@ -309,8 +310,8 @@ View.genre = id => {
 };
 View.mood = id => { const m = MOODS.find(x => x.id === id) || MOODS[0]; return { title: m.name, html: h`<div class="bandhead"><button class="back" data-act="back">${I('back')}Back</button><h1>${m.name}</h1><p class="note">Full songs, free, from independent artists on Audius.</p></div><div class="paper"><div id="m"><div class="body">${ghosts(12, 1)}</div></div></div>`, mount(live) { const start = View.mood.go; View.mood.go = 0; fill('m', async () => { const d = await Api.mood(m.id); if (start && live()) Play.list(d, 0, { shuffle: false }); return d }, d => h`<div class="acts" style="margin-bottom:18px">${playAll(reg(d))}</div>${rows(d, { c2: true })}`, { c2: true, n: 12, empty: h`<p class="note">Nothing here right now.</p>` }) } } };
 View.hits = cc => {
-  const c = LANDS.has(cc) && C.by[cc], name = c ? `Most played in ${c.name}` : 'Most played in the world';
-  return { title: name, stay: true, html: h`<div class="bandhead"><button class="back" data-act="back">${I('back')}Back</button><h1>${name}</h1><p class="note">${wholeNote()}</p></div><div class="paper"><div class="strip" style="grid-auto-columns:max-content;gap:8px;margin-bottom:14px"><a class="chip" href="#/hits/world" aria-current="${yn(!c)}">Worldwide</a>${chartList().map(x => h`<a class="chip" href="#/hits/${x.c}" aria-current="${yn(x === c)}">${x.name}</a>`)}</div><div id="h"><div class="body">${ghosts(12)}</div></div>${c && sec('h-who', `Singers from ${c.name}`, { n: 6, c2: true })}</div>`,
+  const c = LANDS.has(cc) && C.by[cc], name = c ? `Most played from ${c.name}` : 'Most played in the world';
+  return { title: name, stay: true, html: h`<div class="bandhead"><button class="back" data-act="back">${I('back')}Back</button><h1>${name}</h1><p class="note">${c && `Songs by singers from ${c.name}, by how often they’re played worldwide. `}${wholeNote()}</p></div><div class="paper"><div class="strip" style="grid-auto-columns:max-content;gap:8px;margin-bottom:14px"><a class="chip" href="#/hits/world" aria-current="${yn(!c)}">Worldwide</a>${chartList().map(x => h`<a class="chip" href="#/hits/${x.c}" aria-current="${yn(x === c)}">${x.name}</a>`)}</div><div id="h"><div class="body">${ghosts(12)}</div></div>${c && sec('h-who', `Singers from ${c.name}`, { n: 6, c2: true })}</div>`,
     mount() { $('.chip[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); const p = c ? Api.land(cc) : Api.world().then(songs => ({ songs, artists: [] })); fill('h', async () => (await p).songs, d => h`<div class="acts" style="margin-bottom:18px">${playAll(reg(d))}</div>${rows(d, { rank: true, c2: true })}`, { n: 12 }); if (c) fill('h-who', async () => (await p).artists.slice(0, 24), folk, { quiet: true }) } };
 };
 /* songs with written permission from their owners */

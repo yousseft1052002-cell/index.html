@@ -28,7 +28,7 @@ const Cat = (() => {
     const songs = L.slice(3).filter(Boolean).map(l => { const f = l.split('\t'), alt = f[0].slice(11), al = f[5] ? f[5].split(',').map(x => parseInt(x, 36)) : []; return make(f[0].slice(0, 11), f[1], f[2] || name, id, f[3], f[4], { ...(alt && { alt }), ...(al.length && { al }) }) });
     const o = { ...face(id, name, ar, songs[0]?.id, p, ok), uc, cc, g: g ? g.split('|') : [], url: uc ? 'https://www.youtube.com/channel/' + uc : '', like: L[1].slice(1).split('\t').filter(Boolean).map(x => { const [i, n, v] = x.split('|'); return face(i, n, '', v) }), albums, songs }; pages.set(id, o); if (pages.size > 30) pages.delete(pages.keys().next().value); return o;
   }
-  const list = async name => lines(await file('l/' + name)).map(l => l[0] === '@' ? singer(l) : song(l)).filter(Boolean);
+  const raw = name => file('l/' + name), list = async name => lines(await file('l/' + name)).map(l => l[0] === '@' ? singer(l) : song(l)).filter(Boolean);
 
   /* ---------- search ---------- */
   const word = async w => { const s = part(await file('w/' + Words.shard(w)), '=' + w + '\n'), o = { songs: [], artists: [] }; for (const l of lines(s).slice(1)) l[0] === '@' ? o.artists.push(singer(l)) : o.songs.push(song(l)); return o };
@@ -63,5 +63,5 @@ const Cat = (() => {
     if (!score.size && W.length > 1) for (const s of S1.values()) { const N = Words.all(s.title + ' ' + s.artist), n = use.filter(w => has(N, w)).length; if (n >= Math.max(1, use.length - 1)) put(s, s.p + n * 12 - 40) }
     const songs = [...score.values()].sort((a, b) => b.n - a.n).map(x => x.s), twice = new Set(); return { songs: songs.filter(s => { const k = songKey(s.title) + '|' + plain(s.artist); return !twice.has(k) && twice.add(k) }).slice(0, 80), artists: art.slice(0, 24).map(x => x.a), sure: !!art[0] && exact(art[0]) && art[0].a.id };
   }
-  return { artist, list, find, make, face, small, large, clear: () => { got.clear(); pages.clear(); seen.clear() } };
+  return { raw, artist, list, find, make, face, small, large, clear: () => { got.clear(); pages.clear(); seen.clear() } };
 })();
